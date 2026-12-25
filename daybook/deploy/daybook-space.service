@@ -1,0 +1,8 @@
+[Unit]
+Description=daybook: storage free space (rclone about) -> /var/lib/daybook/space.json
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/daybook-space

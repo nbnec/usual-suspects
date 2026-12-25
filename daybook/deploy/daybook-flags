@@ -1,0 +1,353 @@
+#!/usr/bin/python3 -I
+# /usr/local/sbin/daybook-flags  (run by daybook-flags.service as root, every 5 min)
+# Checks the server's free space (an optional mount and an optional space file), the daybook collector's
+# health and the collector's memory, and sends an alert only when a check changes level (edge-triggered; 1 point of
+# hysteresis on free space). Settings: a KEY=VALUE file,
+# /etc/daybook/daybook-flags.conf. State: /var/lib/daybook-flags/state.json (written atomically).
+# Alerts: ALERT_CMD <info|warn|crit> <state> <title> <detail>, run without a shell. With ALERT_CMD empty they are printed to
+# stdout, which the journal keeps. The state is saved after each alert that was sent, so a sent alert never comes again; one that
+# failed (or that the 75-s time budget left over) is tried again at the next run.
+# Exit: 0 done, 1 the sender failed (only on the first run of a streak of failing runs; later ones print "sender still failing,
+# N runs" and exit 0; a successful send or a run with nothing to send ends the streak), 2 bad command line.
+#   --dry-run       print the readings and decisions; send nothing, write nothing (works piped:  python3 - --dry-run < daybook-flags)
+#   --conf FILE     settings file (default /etc/daybook/daybook-flags.conf; a missing file means the built-in defaults)
+#   --state FILE    state file (default /var/lib/daybook-flags/state.json)
+import collections, json, os, re, socket, subprocess, sys, tempfile, time
+
+CONF = "/etc/daybook/daybook-flags.conf"
+STATE = "/var/lib/daybook-flags/state.json"
+HEALTH = "/var/lib/daybook/health.json"
+SPACE_STALE_SEC = 2 * 3600
+SENDER_TIMEOUT_SEC = 15
+SEND_BUDGET_SEC = 75  # no new send after this many seconds into the run: the unit's TimeoutStartSec is 90, one send takes <= 15
+
+Alert = collections.namedtuple("Alert", "key level state title detail")
+
+# key: (default, kind). Kinds: pct = integer 1..99, sec = integer 1..86400, str = free text (empty switches the item off; an empty ALERT_NAME means
+# the short host name).
+DEFAULTS = {
+    "MOUNT_WARN_PCT": (10, "pct"), "MOUNT_CRIT_PCT": (5, "pct"), "SPACE_WARN_PCT": (10, "pct"), "SPACE_CRIT_PCT": (5, "pct"),
+    "HEALTH_STALE_SEC": (120, "sec"), "DAYBOOK_MEM_WARN_PCT": (90, "pct"), "MOUNT_TIMEOUT_SEC": (20, "sec"),
+    "MOUNT_PATH": ("", "str"), "SPACE_FILE": ("", "str"), "ALERT_CMD": ("", "str"), "ALERT_NAME": ("", "str"), "LOOK_PREFIX": ("", "str"),
+}
+
+
+def parse_conf(text):
+    c = {k: v for k, (v, _) in DEFAULTS.items()}
+    for line in text.splitlines():
+        k, eq, v = line.strip().partition("=")
+        k, v = k.strip(), v.strip()
+        if not eq or k.startswith("#") or k not in DEFAULTS:
+            continue
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        kind = DEFAULTS[k][1]
+        if kind == "str":
+            c[k] = v
+        elif re.fullmatch(r"[0-9]{1,6}", v) and 1 <= int(v) <= (99 if kind == "pct" else 86400):
+            c[k] = int(v)
+    for part in ("MOUNT", "SPACE"):  # a crit line at or above the warn line makes no sense: both back to the defaults
+        if c[part + "_CRIT_PCT"] >= c[part + "_WARN_PCT"]:
+            c[part + "_CRIT_PCT"], c[part + "_WARN_PCT"] = DEFAULTS[part + "_CRIT_PCT"][0], DEFAULTS[part + "_WARN_PCT"][0]
+    return c
+
+
+def title(name, what):
+    return (name + " monitoring: " + what)[:80]
+
+
+def look(conf, cmd):
+    return (conf["LOOK_PREFIX"] + " " + cmd) if conf["LOOK_PREFIX"] else cmd
+
+
+def wanted(conf):
+    return [k for k, f in (("mount", "MOUNT_PATH"), ("space", "SPACE_FILE")) if conf[f]]
+
+
+def free_level(p, warn, crit, prev):
+    # one point of hysteresis: a level is left only when free space is a full point past its line
+    if p <= crit or (prev == "crit" and p <= crit + 1):
+        return "crit"
+    if p <= warn or (prev in ("warn", "crit") and p <= warn + 1):
+        return "warn"
+    return "ok"
+
+
+def evaluate(readings, conf, state, now, name):
+    """Pure. name: this machine's name in the titles. readings: mount/space/collector/mem (a key absent = not checked, a None
+    value = could not be read).
+    Returns (alerts for the checks that changed level, the new state: key -> "warn"|"crit" for what is still flagged)."""
+    checks = []  # (key, level, title words by level, text by level, look command)
+
+    def add(key, level, words, texts, cmd):
+        checks.append((key, level, words, texts, look(conf, cmd)))
+
+    def space(key, what, p, size_gib, avail_gib, warn, crit, cmd):
+        lvl = free_level(p, warn, crit, state.get(key, "ok"))
+        line = f"{what} has {p:.1f} % free ({avail_gib:.1f} of {size_gib:.0f} GiB)"
+        add(key, lvl, {"warn": f"{what}: free space low", "crit": f"{what}: free space critical", "ok": f"{what}: free space recovered"}, {
+            "warn": f"{line}, at or below the {warn} % warning threshold.", "crit": f"{line}, at or below the {crit} % critical threshold.",
+            "ok": f"{line}, back above the {warn} % warning threshold. No action needed."}, cmd)
+
+    gib = float(1 << 30)
+    if "mount" in readings:
+        a = readings["mount"]
+        add("mount.answer", "ok" if a else "warn", {"warn": "mounted storage not answering", "ok": "mounted storage answering again"}, {
+            "warn": f"The mounted storage ({conf['MOUNT_PATH']}) is not answering: df did not finish within {conf['MOUNT_TIMEOUT_SEC']} s or failed.",
+            "ok": "The mounted storage answers again. No action needed."}, "df -h " + conf["MOUNT_PATH"])
+        if a and a["size"] > 0:
+            space("mount.space", "Mounted storage", 100.0 * a["avail"] / a["size"], a["size"] / gib, a["avail"] / gib,
+                  conf["MOUNT_WARN_PCT"], conf["MOUNT_CRIT_PCT"], "df -h " + conf["MOUNT_PATH"])
+    if "space" in readings:
+        b, cmd = readings["space"], "cat " + conf["SPACE_FILE"]
+        stale = b is None or now - b["at"] > SPACE_STALE_SEC
+        age = "it cannot be read" if b is None else f"it is {(now - b['at']) // 60} min old"
+        add("space.stale", "warn" if stale else "ok", {"warn": "space file stale", "ok": "space file current"}, {
+            "warn": f"The space file ({conf['SPACE_FILE']}) says nothing current: {age} (limit {SPACE_STALE_SEC // 60} min).",
+            "ok": "The space file is current again. No action needed."}, cmd)
+        if not stale and b["total"] > 0:
+            space("space.space", "Storage in the space file", 100.0 * b["free"] / b["total"], b["total"] / gib, b["free"] / gib,
+                  conf["SPACE_WARN_PCT"], conf["SPACE_CRIT_PCT"], cmd)
+    if "collector" in readings:
+        c = readings["collector"]
+        if c["active"] is not None:  # None: systemctl did not answer; skip, never "not running"
+            add("collector.down", "ok" if c["active"] else "crit", {"crit": "collector not running", "ok": "collector running again"}, {
+                "crit": "daybook (the collector) is not running: systemctl is-active daybook reports it inactive or failed.",
+                "ok": "daybook (the collector) is running again. No action needed."}, "systemctl status daybook --no-pager")
+        t = c["health_t"]
+        if c["active"]:  # down already says it; the old health file is a consequence then
+            stale = t is None or now - t > conf["HEALTH_STALE_SEC"]
+            what = "no readable health file" if t is None else f"health.json is {now - t} s old"
+            add("collector.stale", "warn" if stale else "ok", {"warn": "collector health file stale", "ok": "collector health file current"}, {
+                "warn": f"daybook runs but its loop looks stuck: {what} (limit {conf['HEALTH_STALE_SEC']} s).",
+                "ok": "The collector's health file is current again. No action needed."}, "cat " + HEALTH)
+    m = readings.get("mem")
+    # anon, not MemoryPeak: the cgroup is also charged for the page cache of the collector's own store files, which the
+    # kernel drops at the limit for free (peak 96 % with anon 45 MB and 92 MB inactive cache).
+    if m and m.get("anon") is not None and m.get("max"):
+        pct, w = 100.0 * m["anon"] / m["max"], conf["DAYBOOK_MEM_WARN_PCT"]
+        hot = pct >= w or (state.get("daybook.mem") == "warn" and pct >= w - 1)
+        line = f"daybook's own memory (anon, without file cache) is {m['anon'] / 1048576:.0f} MiB, {pct:.0f} % of its {m['max'] / 1048576:.0f} MiB limit"
+        add("daybook.mem", "warn" if hot else "ok", {"warn": "collector memory high", "ok": "collector memory back to normal"}, {
+            "warn": f"{line}, at or above the {w} % threshold.",
+            "ok": f"{line}, below the {w} % threshold. No action needed."},
+            "grep -E '^(anon|file) ' /sys/fs/cgroup/system.slice/daybook.service/memory.stat; systemctl show daybook -p MemoryMax")
+    if m and m.get("restarts") is not None:
+        # Restart=always brings a killed collector back in 5 s, before this 5-min timer could see it down.
+        n = m["restarts"]
+        add("collector.restarts", "warn" if n > 0 else "ok", {"warn": "collector restarted on its own", "ok": "collector restart count cleared"}, {
+            "warn": f"systemd restarted daybook {n} time(s) on its own since it was last started (a crash or an out-of-memory kill). "
+                    "The count clears at the next manual restart (systemctl restart daybook).",
+            "ok": "daybook was restarted by hand; its automatic-restart count is 0. No action needed."},
+            "journalctl -u daybook --since -1d --no-pager | grep -iE 'oom|killed|panic|fatal|exit'")
+
+    alerts, new = [], dict(state)
+    for key, level, words, texts, cmd in checks:
+        prev = state.get(key, "ok")
+        if level == "ok":
+            new.pop(key, None)
+        else:
+            new[key] = level
+        if level == prev:
+            continue
+        sev = "info" if level == "ok" else level
+        detail = texts[level] if level == "ok" else texts[level] + "\n\n" + cmd  # a recovery ends "No action needed."
+        alerts.append(Alert(key, sev, re.sub(r"[^A-Za-z0-9._-]", "_", f"flags-{key}-{level}"), title(name, words[level]), detail))
+    return alerts, new
+
+
+def alert_argv(conf, a):
+    return [conf["ALERT_CMD"], a.level, a.state, a.title, a.detail]  # no shell: ALERT_CMD is one program path
+
+
+def run_sender(argv):
+    try:
+        return subprocess.run(argv, timeout=SENDER_TIMEOUT_SEC).returncode
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"daybook-flags: cannot run {argv[0]}: {e}", file=sys.stderr)
+        return 1
+
+
+def deliver(alerts, conf, flags, fails, save, send=run_sender, out=print, clock=time.monotonic, start=None):
+    """Sends each alert and saves the state right after each success, so a delivered alert is never sent again.
+    Alerts left over (a failed send, or the time budget spent) come again at the next run. Returns (exit code, flags, fails):
+    exit 1 only for the first run of a streak of failing runs, later ones print one journal line and exit 0."""
+    start = clock() if start is None else start
+    flags, ok, bad = dict(flags), 0, 0
+    if not alerts:  # nothing left to send: a failed alert would have come again, so any streak is over
+        if fails:
+            save(flags, 0)
+        return 0, flags, 0
+    for a in alerts:
+        if clock() - start >= SEND_BUDGET_SEC:
+            out(f"daybook-flags: time budget spent, {len(alerts) - ok - bad} alert(s) wait for the next run")
+            break
+        if not conf["ALERT_CMD"]:
+            out(f"[{a.level}] {a.title}\n{a.detail}")
+        elif send(alert_argv(conf, a)) != 0:
+            bad += 1
+            continue
+        ok += 1
+        if a.level == "info":
+            flags.pop(a.key, None)
+        else:
+            flags[a.key] = a.level
+        fails = 0 if not bad else fails  # a success clears the streak (a failure in this same run counts below)
+        save(flags, fails)
+    if bad:
+        fails += 1
+        if fails > 1:
+            out(f"daybook-flags: sender still failing, {fails} runs")
+        save(flags, fails)
+        return (1 if fails == 1 else 0), flags, fails
+    return 0, flags, fails
+
+
+def sh(argv, timeout):
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, p.stdout
+
+
+def read_mount(conf):
+    t = conf["MOUNT_TIMEOUT_SEC"]
+    try:
+        rc, out = sh(["timeout", "-k", "5", str(t), "df", "-B1", "--output=target,avail,size", conf["MOUNT_PATH"]], t + 15)
+        return parse_df(out, conf["MOUNT_PATH"]) if rc == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def parse_df(out, mount):
+    # df names the filesystem that holds the path: an unmounted MOUNT_PATH answers for "/", which must not pass as the storage.
+    # So MOUNT_PATH has to be the mount point itself. (os.path.ismount can hang on a stuck CIFS mount; this cannot.)
+    try:
+        target, avail, size = out.splitlines()[1].rsplit(None, 2)
+        if target.rstrip("/") != mount.rstrip("/"):
+            return None
+        return {"avail": int(avail), "size": int(size)}
+    except (IndexError, ValueError):
+        return None
+
+
+def read_space(conf):
+    try:
+        with open(conf["SPACE_FILE"]) as f:
+            d = json.load(f)
+        return {"at": int(d["at"]), "free": int(d["space"]["free"]), "total": int(d["space"]["total"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def collector_active(out):
+    """systemctl is-active's text -> True (active), False (inactive or failed: down), None (any other state, such as a
+    restart under way, or no answer: the check is skipped)."""
+    s = out.strip()
+    return True if s == "active" else False if s in ("inactive", "failed") else None
+
+
+def read_collector():
+    try:
+        active = collector_active(sh(["systemctl", "is-active", "daybook"], 20)[1])
+    except (OSError, subprocess.SubprocessError):
+        active = None  # unknown: the check is skipped
+    try:
+        with open(HEALTH) as f:
+            t = int(json.load(f)["t"])
+    except (OSError, ValueError, KeyError, TypeError):
+        t = None
+    return {"active": active, "health_t": t}
+
+
+def read_mem():
+    try:
+        rc, out = sh(["systemctl", "show", "daybook", "-p", "MemoryMax", "-p", "ControlGroup", "-p", "NRestarts"], 20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    v = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+    num = lambda s: int(s) if s and s.isdigit() and int(s) < (1 << 62) else None  # "infinity", "[not set]": no number
+    anon = None
+    cg = v.get("ControlGroup", "")
+    if cg.startswith("/"):
+        try:
+            with open("/sys/fs/cgroup" + cg + "/memory.stat") as f:
+                anon = next((int(l.split()[1]) for l in f if l.startswith("anon ")), None)
+        except (OSError, ValueError, IndexError):
+            pass
+    return {"anon": anon, "max": num(v.get("MemoryMax")), "restarts": num(v.get("NRestarts"))}
+
+
+def read_all(conf):
+    r = {"collector": read_collector(), "mem": read_mem()}
+    if "mount" in wanted(conf):
+        r["mount"] = read_mount(conf)
+    if "space" in wanted(conf):
+        r["space"] = read_space(conf)
+    return r
+
+
+def load_state(path):
+    """-> (flags: key -> "warn"|"crit", consecutive failing sender runs)"""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        flags = {k: v for k, v in d["flags"].items() if v in ("warn", "crit")}
+        return flags, max(0, int(d["fails"]))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}, 0
+
+
+def save_state(path, flags, fails):
+    d = os.path.dirname(path)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".state.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump({"flags": flags, "fails": fails}, f)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def main(argv):
+    dry, conf_path, state_path, i = False, CONF, STATE, 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--dry-run":
+            dry = True
+        elif a in ("--conf", "--state") and i + 1 < len(argv):
+            i += 1
+            if a == "--conf":
+                conf_path = argv[i]
+            else:
+                state_path = argv[i]
+        else:
+            print("usage: daybook-flags [--dry-run] [--conf FILE] [--state FILE]", file=sys.stderr)
+            return 2
+        i += 1
+    try:
+        with open(conf_path) as f:
+            conf = parse_conf(f.read())
+    except OSError:
+        conf = parse_conf("")
+    start = time.monotonic()
+    readings = read_all(conf)
+    state, fails = load_state(state_path)
+    alerts, new = evaluate(readings, conf, state, int(time.time()), conf["ALERT_NAME"] or socket.gethostname().split(".")[0])
+    if dry:
+        print("conf:", json.dumps(conf, sort_keys=True))
+        print("readings:", json.dumps(readings, sort_keys=True))
+        print("state before:", json.dumps(state, sort_keys=True), " after:", json.dumps(new, sort_keys=True))
+        for a in alerts:
+            print(f"would send: {json.dumps(alert_argv(conf, a))}" if conf["ALERT_CMD"] else f"would print: [{a.level}] {a.title}\n{a.detail}")
+        print(f"daybook-flags: dry run, {len(alerts)} alert(s), nothing sent, nothing written")
+        return 0
+    rc, _, _ = deliver(alerts, conf, state, fails, lambda f, n: save_state(state_path, f, n), start=start)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

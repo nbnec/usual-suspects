@@ -1,0 +1,63 @@
+#!/usr/bin/python3 -I
+# /usr/local/sbin/daybook-space  (run by daybook-space.service as root, every 15 min)
+# Writes the free space of the storage behind space_remote to /var/lib/daybook/space.json as {"at":<unix>,"space":{"total","used","free"}}, 0644 daybook,
+# atomically (temp file in the same dir, then rename). Root runs it because the rclone remote named by space_remote in /etc/daybook/daybook.conf, and its key, are root's.
+# Any failure exits non-zero (OnFailure alert) and leaves the previous file in place.
+import json, os, pwd, subprocess, sys, tempfile, time
+
+OUT = "/var/lib/daybook/space.json"
+CONF = "/etc/daybook/daybook.conf"
+
+
+def read_remote(path):
+    """The space_remote value of the collector conf (key = value lines, as LoadConfig reads them)."""
+    remote = ""
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            k, _, v = line.partition("=")
+            if k.strip() == "space_remote":
+                remote = v.strip()
+    if not remote:
+        sys.exit(f"daybook-space: space_remote is not set in {path}")
+    if remote.startswith("-"):
+        sys.exit("daybook-space: space_remote must not start with -")  # rclone must not take it as a flag
+    return remote
+
+
+def main():
+    cmd = ["/usr/local/bin/rclone", "--config", "/root/.config/rclone/rclone.conf", "about", read_remote(CONF), "--json"]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        sys.exit("daybook-space: rclone about timed out after 120 s")
+    if p.returncode != 0:
+        sys.exit(f"daybook-space: rclone about exited {p.returncode}: {p.stderr.strip()[-500:]}")
+    about = json.loads(p.stdout)
+    space = {k: int(about[k]) for k in ("total", "used", "free")}  # KeyError/ValueError: bad output, exit non-zero
+    write_atomic(OUT, {"at": int(time.time()), "space": space})
+
+
+def write_atomic(path, obj):
+    pw = pwd.getpwnam("daybook")
+    d = os.path.dirname(path)
+    os.makedirs(d, mode=0o700, exist_ok=True)  # normally created by daybook.service's StateDirectory=
+    os.chown(d, pw.pw_uid, pw.pw_gid, follow_symlinks=False)  # d's parent is root's, so daybook cannot swap d
+    fd, tmp = tempfile.mkstemp(dir=d, prefix="." + os.path.basename(path) + ".")
+    try:
+        with os.fdopen(fd, "w") as f:
+            # by fd, never by path: daybook owns d and could swap tmp for a symlink to a root-owned file
+            os.fchmod(f.fileno(), 0o644)
+            os.fchown(f.fileno(), pw.pw_uid, pw.pw_gid)
+            json.dump(obj, f)
+            f.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+if __name__ == "__main__":
+    main()

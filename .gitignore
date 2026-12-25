@@ -1,0 +1,11 @@
+*.exe
+.venv/
+__pycache__/
+history/
+.superpowers/
+daybook/bin/
+daybook/deploy/daybook
+daybook/deploy/authorized_keys.daybook
+dist/
+.claude/
+.serena/

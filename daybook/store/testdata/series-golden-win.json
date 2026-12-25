@@ -1,0 +1,605 @@
+{
+ "frame": {
+  "seq": 9,
+  "t": 1793448000,
+  "host": {
+   "cpu": {
+    "user": 12,
+    "system": 4,
+    "ioWait": 0,
+    "steal": 0,
+    "idle": 84
+   },
+   "mem": {
+    "used": 21474836480,
+    "cache": 6442450944,
+    "available": 11811160064,
+    "swapUsed": 0
+   },
+   "psi": {
+    "cpuSome": 0,
+    "memSome": 0,
+    "memFull": 0,
+    "ioSome": 0,
+    "ioFull": 0,
+    "cpuSomeUs": 0,
+    "memSomeUs": 0,
+    "memFullUs": 0,
+    "ioSomeUs": 0,
+    "ioFullUs": 0
+   },
+   "rootFree": 322122547200,
+   "rootTotal": 966367641600,
+   "ncpu": 16
+  },
+  "cgroups": [
+   {
+    "id": "winsvc/JellyfinServer",
+    "name": "JellyfinServer",
+    "kind": "winsvc",
+    "cpu": 3,
+    "memAnon": 419430400,
+    "memFile": 0,
+    "ioRead": 1000,
+    "ioWrite": 2000,
+    "psi": {
+     "cpuSome": 0,
+     "memSome": 0,
+     "memFull": 0,
+     "ioSome": 0,
+     "ioFull": 0,
+     "cpuSomeUs": 0,
+     "memSomeUs": 0,
+     "memFullUs": 0,
+     "ioSomeUs": 0,
+     "ioFullUs": 0
+    },
+    "throttledPct": 0
+   },
+   {
+    "id": "task/Sample Bot",
+    "name": "Sample Bot",
+    "kind": "task",
+    "cpu": 1.5,
+    "memAnon": 94371840,
+    "memFile": 0,
+    "ioRead": 0,
+    "ioWrite": 512,
+    "psi": {
+     "cpuSome": 0,
+     "memSome": 0,
+     "memFull": 0,
+     "ioSome": 0,
+     "ioFull": 0,
+     "cpuSomeUs": 0,
+     "memSomeUs": 0,
+     "memFullUs": 0,
+     "ioSomeUs": 0,
+     "ioFullUs": 0
+    },
+    "throttledPct": 0
+   },
+   {
+    "id": "app/firefox",
+    "name": "firefox",
+    "kind": "app",
+    "cpu": 10,
+    "memAnon": 1258291200,
+    "memFile": 0,
+    "ioRead": 5120,
+    "ioWrite": 0,
+    "psi": {
+     "cpuSome": 0,
+     "memSome": 0,
+     "memFull": 0,
+     "ioSome": 0,
+     "ioFull": 0,
+     "cpuSomeUs": 0,
+     "memSomeUs": 0,
+     "memFullUs": 0,
+     "ioSomeUs": 0,
+     "ioFullUs": 0
+    },
+    "throttledPct": 0
+   },
+   {
+    "id": "unattributed",
+    "name": "unattributed",
+    "kind": "unattributed",
+    "cpu": 0.2,
+    "memAnon": 5242880,
+    "memFile": 0,
+    "ioRead": 0,
+    "ioWrite": 0,
+    "psi": {
+     "cpuSome": 0,
+     "memSome": 0,
+     "memFull": 0,
+     "ioSome": 0,
+     "ioFull": 0,
+     "cpuSomeUs": 0,
+     "memSomeUs": 0,
+     "memFullUs": 0,
+     "ioSomeUs": 0,
+     "ioFullUs": 0
+    },
+    "throttledPct": 0
+   },
+   {
+    "id": "other",
+    "name": "other",
+    "kind": "app",
+    "cpu": 0.5,
+    "memAnon": 10485760,
+    "memFile": 0,
+    "ioRead": 0,
+    "ioWrite": 0,
+    "psi": {
+     "cpuSome": 0,
+     "memSome": 0,
+     "memFull": 0,
+     "ioSome": 0,
+     "ioFull": 0,
+     "cpuSomeUs": 0,
+     "memSomeUs": 0,
+     "memFullUs": 0,
+     "ioSomeUs": 0,
+     "ioFullUs": 0
+    },
+    "throttledPct": 0
+   }
+  ],
+  "procs": [
+   {
+    "pid": 10,
+    "start": 1,
+    "comm": "firefox.exe",
+    "cmdline": "",
+    "group": "firefox",
+    "cpu": 8,
+    "rss": 943718400,
+    "io": 4096,
+    "ioWrite": 2048,
+    "gpu": 12,
+    "gpus": [
+     {
+      "key": "intel",
+      "util": 5,
+      "kind": "3d",
+      "mem": 67108864
+     },
+     {
+      "key": "nvidia",
+      "util": 12,
+      "kind": "videodecode",
+      "mem": 1073741824
+     }
+    ],
+    "user": "user1"
+   },
+   {
+    "pid": 11,
+    "start": 2,
+    "comm": "firefox.exe",
+    "cmdline": "",
+    "group": "firefox",
+    "cpu": 2,
+    "rss": 314572800,
+    "io": 1024,
+    "gpu": 1,
+    "gpus": [
+     {
+      "key": "nvidia",
+      "util": 1,
+      "kind": "3d",
+      "mem": 104857600
+     }
+    ],
+    "user": "user1"
+   },
+   {
+    "pid": 12,
+    "start": 3,
+    "comm": "jellyfin.exe",
+    "cmdline": "",
+    "group": "JellyfinServer",
+    "cpu": 3,
+    "rss": 419430400,
+    "io": 3000,
+    "ioWrite": 1500,
+    "gpus": [
+     {
+      "key": "nvidia",
+      "util": 0,
+      "kind": "",
+      "mem": 52428800
+     }
+    ],
+    "user": "SYSTEM"
+   },
+   {
+    "pid": 13,
+    "start": 4,
+    "comm": "pwsh.exe",
+    "cmdline": "",
+    "group": "Sample Bot",
+    "cpu": 1.5,
+    "rss": 94371840,
+    "io": 512,
+    "user": "user1"
+   }
+  ],
+  "other": {
+   "cpu": 1.2,
+   "rss": 2147483648,
+   "count": 530
+  },
+  "probes": {
+   "internetMs": null,
+   "watcherMs": null,
+   "watcherOffline": false,
+   "watcherRx": 0,
+   "watcherTx": 0,
+   "mountMs": null,
+   "mountState": "",
+   "mountFree": 0,
+   "mountTotal": 0,
+   "spaceFree": 0,
+   "spaceTotal": 0,
+   "spaceAt": 0
+  },
+  "media": null,
+  "self": {
+   "cpu": 0.3,
+   "rss": 41943040,
+   "tickMs": 4,
+   "missed": 0,
+   "shed": false,
+   "paused": false,
+   "procScanSec": 2,
+   "scanT": 0,
+   "scanFromT": 0,
+   "tickCpuMs": 2.5,
+   "tickProcCpuMs": 6,
+   "scanMs": 3.5,
+   "gcPauseMs": 0.1,
+   "gcCpuMs": 1.2,
+   "gcCycles": 2
+  },
+  "events": null,
+  "recon": {
+   "raw": 26,
+   "host": 25.5
+  },
+  "win": {
+   "diskReadMs": 1.5,
+   "diskWriteMs": 3.2,
+   "diskQueue": 0.04,
+   "hardFaults": 12,
+   "commitUsed": 25769803776,
+   "commitLimit": 42949672960,
+   "runQueue": 2,
+   "cpuPerfPct": 110.5,
+   "cpuMHz": 2000,
+   "dpcPct": 0.3,
+   "interruptPct": 0.6,
+   "ctxSwitches": 25000,
+   "satState": "ok",
+   "cores": [
+    {
+     "util": 20,
+     "perfPct": 105
+    },
+    {
+     "util": 5,
+     "perfPct": 98
+    }
+   ],
+   "onAC": true,
+   "gpu": [
+    {
+     "key": "gpu-1a2b",
+     "name": "",
+     "luid": "0x00000000_0x00011a2b",
+     "util": 0,
+     "engines": {
+      "3d": 0
+     },
+     "dedicatedUsed": 0,
+     "sharedUsed": 0
+    },
+    {
+     "key": "gpu-3c4d",
+     "name": "",
+     "luid": "0x00000000_0x00013c4d",
+     "util": 0,
+     "engines": {
+      "3d": 0
+     },
+     "dedicatedUsed": 0,
+     "sharedUsed": 1048576
+    },
+    {
+     "key": "intel",
+     "name": "Intel(R) UHD Graphics",
+     "luid": "0x00000000_0x0000d1a2",
+     "util": 7,
+     "engines": {
+      "3d": 7,
+      "videodecode": 2
+     },
+     "dedicatedUsed": 0,
+     "sharedUsed": 314572800
+    },
+    {
+     "key": "nvidia",
+     "name": "NVIDIA Example GPU",
+     "luid": "0x00000000_0x0000e3f4",
+     "util": 40,
+     "engines": {
+      "3d": 40,
+      "videoencode": 10
+     },
+     "dedicatedUsed": 2147483648,
+     "sharedUsed": 104857600,
+     "tempC": 55,
+     "powerW": 30.5,
+     "powerLimitW": 100,
+     "clockMHz": 1245,
+     "memClockMHz": 5000,
+     "videoClockMHz": 1100,
+     "maxClockMHz": 1500,
+     "memCtlPct": 20,
+     "encPct": 10,
+     "decPct": 0,
+     "pState": 2,
+     "throttle": 68,
+     "memTotal": 8589934592
+    }
+   ],
+   "gpuState": "ok",
+   "net": [
+    {
+     "name": "firefox.exe",
+     "up": 1000,
+     "down": 50000
+    },
+    {
+     "name": "jellyfin.exe",
+     "up": 2000000,
+     "down": 3000
+    }
+   ],
+   "netAt": 1793447999,
+   "memModified": 314572800,
+   "memStandby": 4294967296,
+   "memFree": 1073741824,
+   "memCompressed": 536870912,
+   "pageFiles": [
+    {
+     "name": "C:\\pagefile.sys",
+     "total": 8589934592,
+     "used": 2147483648,
+     "peak": 3221225472
+    }
+   ],
+   "drives": [
+    {
+     "root": "C:\\",
+     "free": 322122547200,
+     "total": 966367641600
+    },
+    {
+     "root": "D:\\",
+     "state": "unavailable: test"
+    }
+   ],
+   "known": [
+    {
+     "name": "temp",
+     "bytes": 5368709120,
+     "since": 1793447900
+    },
+    {
+     "name": "downloads",
+     "bytes": 21474836480
+    },
+    {
+     "name": "cache",
+     "bytes": 1048576,
+     "state": "partial: 12 entries so far"
+    }
+   ],
+   "knownCPUMs": 40,
+   "disks": [
+    {
+     "model": "Sample NVMe",
+     "tempC": 41,
+     "warnC": 70
+    }
+   ],
+   "batteryTempC": 31.5,
+   "battery": {
+    "capacityMWh": 40000,
+    "fullMWh": 50000,
+    "rateMW": -12000
+   },
+   "zones": [
+    {
+     "name": "TZ00",
+     "tempC": 62,
+     "passivePct": 10,
+     "reasons": 5
+    }
+   ],
+   "adapters": [
+    {
+     "name": "Wi-Fi",
+     "desc": "Sample Wireless",
+     "up": true,
+     "rx": 5000,
+     "tx": 800
+    },
+    {
+     "name": "Ethernet 2",
+     "up": false,
+     "rx": 0,
+     "tx": 0
+    }
+   ],
+   "connectivity": 1088
+  }
+ },
+ "series": {
+  "battery.capacity_mwh": 40000,
+  "battery.full_mwh": 50000,
+  "battery.rate_mw": -12000,
+  "cg.app/firefox.cpu": 10,
+  "cg.app/firefox.io_read": 5120,
+  "cg.app/firefox.io_write": 0,
+  "cg.app/firefox.mem_anon": 1258291200,
+  "cg.app/other.cpu": 0.5,
+  "cg.app/other.io_read": 0,
+  "cg.app/other.io_write": 0,
+  "cg.app/other.mem_anon": 10485760,
+  "cg.task/Sample Bot.cpu": 1.5,
+  "cg.task/Sample Bot.io_read": 0,
+  "cg.task/Sample Bot.io_write": 512,
+  "cg.task/Sample Bot.mem_anon": 94371840,
+  "cg.unattributed/unattributed.cpu": 0.2,
+  "cg.unattributed/unattributed.io_read": 0,
+  "cg.unattributed/unattributed.io_write": 0,
+  "cg.unattributed/unattributed.mem_anon": 5242880,
+  "cg.winsvc/JellyfinServer.cpu": 3,
+  "cg.winsvc/JellyfinServer.io_read": 1000,
+  "cg.winsvc/JellyfinServer.io_write": 2000,
+  "cg.winsvc/JellyfinServer.mem_anon": 419430400,
+  "cpu.core0.perf": 105,
+  "cpu.core0.util": 20,
+  "cpu.core1.perf": 98,
+  "cpu.core1.util": 5,
+  "gpu.gpu-3c4d.ded_mem": 0,
+  "gpu.gpu-3c4d.engine.3d": 0,
+  "gpu.gpu-3c4d.shared_mem": 1048576,
+  "gpu.gpu-3c4d.util": 0,
+  "gpu.intel.ded_mem": 0,
+  "gpu.intel.engine.3d": 7,
+  "gpu.intel.engine.videodecode": 2,
+  "gpu.intel.shared_mem": 314572800,
+  "gpu.intel.util": 7,
+  "gpu.nvidia.clock_mhz": 1245,
+  "gpu.nvidia.dec": 0,
+  "gpu.nvidia.ded_mem": 2147483648,
+  "gpu.nvidia.enc": 10,
+  "gpu.nvidia.engine.3d": 40,
+  "gpu.nvidia.engine.videoencode": 10,
+  "gpu.nvidia.max_clock_mhz": 1500,
+  "gpu.nvidia.mem_clock_mhz": 5000,
+  "gpu.nvidia.mem_ctl": 20,
+  "gpu.nvidia.power_limit_w": 100,
+  "gpu.nvidia.power_w": 30.5,
+  "gpu.nvidia.pstate": 2,
+  "gpu.nvidia.shared_mem": 104857600,
+  "gpu.nvidia.temp": 55,
+  "gpu.nvidia.throttle.app_clocks": 0,
+  "gpu.nvidia.throttle.display_clocks": 0,
+  "gpu.nvidia.throttle.hw_slowdown": 0,
+  "gpu.nvidia.throttle.hw_thermal": 1,
+  "gpu.nvidia.throttle.idle": 0,
+  "gpu.nvidia.throttle.power_brake": 0,
+  "gpu.nvidia.throttle.sw_power_cap": 1,
+  "gpu.nvidia.throttle.sw_thermal": 0,
+  "gpu.nvidia.throttle.sync_boost": 0,
+  "gpu.nvidia.util": 40,
+  "gpu.nvidia.video_clock_mhz": 1100,
+  "host.cpu.busy_core": 256,
+  "host.cpu.iowait": 0,
+  "host.cpu.steal": 0,
+  "host.cpu.system": 4,
+  "host.cpu.user": 12,
+  "host.mem.available": 11811160064,
+  "host.mem.cache": 6442450944,
+  "host.mem.used": 21474836480,
+  "host.procs.other.cpu": 1.2,
+  "host.procs.other.rss": 2147483648,
+  "host.psi.cpu.some": 0,
+  "host.psi.io.full": 0,
+  "host.psi.io.some": 0,
+  "host.psi.mem.full": 0,
+  "host.psi.mem.some": 0,
+  "host.root.free": 322122547200,
+  "host.swap.used": 0,
+  "net.firefox.exe.down": 50000,
+  "net.firefox.exe.up": 1000,
+  "net.if.Ethernet 2.rx": 0,
+  "net.if.Ethernet 2.state": 0,
+  "net.if.Ethernet 2.tx": 0,
+  "net.if.Wi-Fi.rx": 5000,
+  "net.if.Wi-Fi.state": 1,
+  "net.if.Wi-Fi.tx": 800,
+  "net.jellyfin.exe.down": 3000,
+  "net.jellyfin.exe.up": 2000000,
+  "probe.watcher_rx": 0,
+  "probe.watcher_tx": 0,
+  "proc.JellyfinServer/jellyfin.exe.cpu": 3,
+  "proc.JellyfinServer/jellyfin.exe.gpu": 0,
+  "proc.JellyfinServer/jellyfin.exe.gpumem.nvidia": 52428800,
+  "proc.JellyfinServer/jellyfin.exe.io": 3000,
+  "proc.JellyfinServer/jellyfin.exe.io_write": 1500,
+  "proc.JellyfinServer/jellyfin.exe.rss": 419430400,
+  "proc.Sample Bot/pwsh.exe.cpu": 1.5,
+  "proc.Sample Bot/pwsh.exe.gpu": 0,
+  "proc.Sample Bot/pwsh.exe.io": 512,
+  "proc.Sample Bot/pwsh.exe.io_write": 0,
+  "proc.Sample Bot/pwsh.exe.rss": 94371840,
+  "proc.firefox/firefox.exe.cpu": 10,
+  "proc.firefox/firefox.exe.gpu": 13,
+  "proc.firefox/firefox.exe.gpu.intel": 5,
+  "proc.firefox/firefox.exe.gpu.nvidia": 13,
+  "proc.firefox/firefox.exe.gpumem.intel": 67108864,
+  "proc.firefox/firefox.exe.gpumem.nvidia": 1178599424,
+  "proc.firefox/firefox.exe.io": 5120,
+  "proc.firefox/firefox.exe.io_write": 2048,
+  "proc.firefox/firefox.exe.rss": 1258291200,
+  "recon.host_pct": 25.5,
+  "recon.raw_pct": 26,
+  "self.cpu": 0.3,
+  "self.rss": 41943040,
+  "self.scan_ms": 3.5,
+  "self.shed": 0,
+  "self.tick_cpu_ms": 2.5,
+  "self.tick_ms": 4,
+  "temp.battery": 31.5,
+  "temp.disk0": 41,
+  "thermal.TZ00.passive": 10,
+  "thermal.TZ00.reason0": 1,
+  "thermal.TZ00.reason2": 1,
+  "thermal.TZ00.temp": 62,
+  "win.commit.limit": 42949672960,
+  "win.commit.used": 25769803776,
+  "win.cpu.dpc": 0.3,
+  "win.cpu.interrupt": 0.6,
+  "win.cpu.mhz": 2000,
+  "win.cpu.perf_pct": 110.5,
+  "win.ctx_switches": 25000,
+  "win.disk.queue": 0.04,
+  "win.disk.read_ms": 1.5,
+  "win.disk.write_ms": 3.2,
+  "win.drive.c.free": 322122547200,
+  "win.drive.c.total": 966367641600,
+  "win.hard_faults": 12,
+  "win.known.downloads": 21474836480,
+  "win.known.temp": 5368709120,
+  "win.mem.compressed": 536870912,
+  "win.mem.free": 1073741824,
+  "win.mem.modified": 314572800,
+  "win.mem.standby": 4294967296,
+  "win.net.internet": 1,
+  "win.net.local": 1,
+  "win.on_ac": 1,
+  "win.pagefile.peak": 3221225472,
+  "win.pagefile.total": 8589934592,
+  "win.pagefile.used": 2147483648,
+  "win.run_queue": 2
+ }
+}

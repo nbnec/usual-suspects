@@ -1,0 +1,2 @@
+# Left out of `git archive` (the shipped source.zip).
+.superpowers/ export-ignore

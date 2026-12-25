@@ -1,0 +1,170 @@
+{
+ "frame": {
+  "seq": 7,
+  "t": 1793448000,
+  "host": {
+   "cpu": {
+    "user": 30,
+    "system": 10,
+    "ioWait": 5,
+    "steal": 1,
+    "idle": 54
+   },
+   "mem": {
+    "used": 3221225472,
+    "cache": 2147483648,
+    "available": 5368709120,
+    "swapUsed": 1048576
+   },
+   "psi": {
+    "cpuSome": 1.5,
+    "memSome": 0.2,
+    "memFull": 0.1,
+    "ioSome": 3,
+    "ioFull": 1,
+    "cpuSomeUs": 0,
+    "memSomeUs": 0,
+    "memFullUs": 0,
+    "ioSomeUs": 0,
+    "ioFullUs": 0
+   },
+   "rootFree": 42949672960,
+   "rootTotal": 85899345920,
+   "ncpu": 4
+  },
+  "cgroups": [
+   {
+    "id": "docker-a.scope",
+    "name": "jellyfin",
+    "kind": "container",
+    "cpu": 20,
+    "memAnon": 1073741824,
+    "memFile": 2097152,
+    "ioRead": 100,
+    "ioWrite": 200,
+    "psi": {
+     "cpuSome": 4,
+     "memSome": 5,
+     "memFull": 0,
+     "ioSome": 6,
+     "ioFull": 0,
+     "cpuSomeUs": 0,
+     "memSomeUs": 0,
+     "memFullUs": 0,
+     "ioSomeUs": 0,
+     "ioFullUs": 0
+    },
+    "throttledPct": 1
+   }
+  ],
+  "procs": [
+   {
+    "pid": 1,
+    "start": 0,
+    "comm": "ffmpeg",
+    "cmdline": "ffmpeg -i x",
+    "group": "jellyfin",
+    "cpu": 12,
+    "rss": 314572800
+   },
+   {
+    "pid": 2,
+    "start": 0,
+    "comm": "ffmpeg",
+    "cmdline": "",
+    "group": "jellyfin",
+    "cpu": 3,
+    "rss": 104857600
+   },
+   {
+    "pid": 3,
+    "start": 0,
+    "comm": "sshd",
+    "cmdline": "",
+    "group": "ssh",
+    "cpu": 1,
+    "rss": 8388608
+   }
+  ],
+  "other": {
+   "cpu": 2.5,
+   "rss": 52428800,
+   "count": 90
+  },
+  "probes": {
+   "internetMs": 11,
+   "watcherMs": 32,
+   "watcherOffline": false,
+   "watcherRx": 1000,
+   "watcherTx": 2000,
+   "mountMs": 7,
+   "mountState": "ok",
+   "mountFree": 1099511627776,
+   "mountTotal": 5497558138880,
+   "spaceFree": 2199023255552,
+   "spaceTotal": 4398046511104,
+   "spaceAt": 0
+  },
+  "media": null,
+  "self": {
+   "cpu": 0.4,
+   "rss": 31457280,
+   "tickMs": 3,
+   "missed": 0,
+   "shed": false,
+   "paused": true
+  },
+  "events": null,
+  "recon": {
+   "raw": 40,
+   "host": 41
+  }
+ },
+ "series": {
+  "cg.container/jellyfin.cpu": 20,
+  "cg.container/jellyfin.io_read": 100,
+  "cg.container/jellyfin.io_write": 200,
+  "cg.container/jellyfin.mem_anon": 1073741824,
+  "cg.container/jellyfin.mem_file": 2097152,
+  "cg.container/jellyfin.psi_cpu_some": 4,
+  "cg.container/jellyfin.psi_io_some": 6,
+  "cg.container/jellyfin.psi_mem_some": 5,
+  "cg.container/jellyfin.throttled": 1,
+  "host.cpu.busy_core": 164,
+  "host.cpu.iowait": 5,
+  "host.cpu.steal": 1,
+  "host.cpu.system": 10,
+  "host.cpu.user": 30,
+  "host.mem.available": 5368709120,
+  "host.mem.cache": 2147483648,
+  "host.mem.used": 3221225472,
+  "host.procs.other.cpu": 2.5,
+  "host.procs.other.rss": 52428800,
+  "host.psi.cpu.some": 1.5,
+  "host.psi.io.full": 1,
+  "host.psi.io.some": 3,
+  "host.psi.mem.full": 0.1,
+  "host.psi.mem.some": 0.2,
+  "host.root.free": 42949672960,
+  "host.swap.used": 1048576,
+  "probe.internet_ms": 11,
+  "probe.mount_free": 1099511627776,
+  "probe.mount_ms": 7,
+  "probe.mount_total": 5497558138880,
+  "probe.space_free": 2199023255552,
+  "probe.space_total": 4398046511104,
+  "probe.watcher_ms": 32,
+  "probe.watcher_rx": 1000,
+  "probe.watcher_tx": 2000,
+  "proc.jellyfin/ffmpeg.cpu": 15,
+  "proc.jellyfin/ffmpeg.rss": 419430400,
+  "proc.ssh/sshd.cpu": 1,
+  "proc.ssh/sshd.rss": 8388608,
+  "recon.host_pct": 41,
+  "recon.raw_pct": 40,
+  "self.cpu": 0.4,
+  "self.rss": 31457280,
+  "self.shed": 0,
+  "self.tick_ms": 3
+ }
+}

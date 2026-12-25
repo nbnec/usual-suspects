@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -I
+# /usr/local/sbin/daybook-names  (run by daybook-names.service as root, every minute)
+# Writes the running containers' names to /var/lib/daybook/containers.json as {"<64-hex id>":"<name>"}, 0644 daybook,
+# atomically; daybook (no docker access) reads it to name docker-<id>.scope cgroups.
+# A docker failure exits non-zero (OnFailure alert) and leaves the previous file in place.
+import json, os, pwd, re, subprocess, sys, tempfile
+
+OUT = "/var/lib/daybook/containers.json"
+CMD = ["docker", "ps", "--no-trunc", "--format", "{{.ID}} {{.Names}}"]
+LINE = re.compile(r"^([0-9a-f]{64}) (\S+)$")
+
+
+def main():
+    try:
+        p = subprocess.run(CMD, capture_output=True, text=True, timeout=30,
+                           env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"})
+    except (subprocess.TimeoutExpired, OSError) as e:
+        sys.exit(f"daybook-names: docker ps failed: {e}")
+    if p.returncode != 0:
+        sys.exit(f"daybook-names: docker ps exited {p.returncode}: {p.stderr.strip()[-500:]}")
+    names = {}
+    for line in p.stdout.splitlines():
+        m = LINE.match(line.strip())
+        if not m:
+            sys.exit(f"daybook-names: unexpected docker ps line {line!r}")
+        names[m.group(1)] = m.group(2)
+    write_atomic(OUT, names)
+
+
+def write_atomic(path, obj):
+    pw = pwd.getpwnam("daybook")
+    d = os.path.dirname(path)
+    os.makedirs(d, mode=0o700, exist_ok=True)  # normally created by daybook.service's StateDirectory=
+    os.chown(d, pw.pw_uid, pw.pw_gid, follow_symlinks=False)  # d's parent is root's, so daybook cannot swap d
+    fd, tmp = tempfile.mkstemp(dir=d, prefix="." + os.path.basename(path) + ".")
+    try:
+        with os.fdopen(fd, "w") as f:
+            # by fd, never by path: daybook owns d and could swap tmp for a symlink to a root-owned file
+            os.fchmod(f.fileno(), 0o644)
+            os.fchown(f.fileno(), pw.pw_uid, pw.pw_gid)
+            json.dump(obj, f, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+if __name__ == "__main__":
+    main()

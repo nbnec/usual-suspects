@@ -1,0 +1,44 @@
+# /etc/daybook/daybook.conf  (root:root 0644; install-daybook.sh never overwrites it)
+# key = value. Every line below is the built-in default, except the probe keys marked off: those have no built-in (the probe
+# is not started) and show an example value; uncomment and set one to turn its probe on.
+# An unknown or repeated key stops daybook at start (journalctl -u daybook shows the line).
+#data_dir = /var/lib/daybook
+#socket_path = /run/daybook/stream.sock
+# off by default: an address to ping for internet latency
+#internet_addr = 192.0.2.1
+# off by default: an IP this host can ping: the machine running the window (its Tailscale IP for the traffic counter, which needs tailscale_socket)
+#watcher_ip = 192.0.2.2
+#cifs_stats = /proc/fs/cifs/Stats
+# off by default: part of the CIFS share name in /proc/fs/cifs/Stats (mount traffic gate)
+#cifs_share = mybox-sub1
+# off by default: the mount point of the network storage (stat timed with the connect)
+#mount_path = /srv/media
+# off by default: the network storage host; empty means no mount probes
+#mount_host = storage.example.net
+# off by default (445 is used when mount_host is set and this is not)
+#mount_port = 445
+#space_file = /var/lib/daybook/space.json
+# off by default: the rclone remote whose free space the daybook-space timer reads (root's rclone config); empty means no timer
+#space_remote = storage:
+#names_file = /var/lib/daybook/containers.json
+# off by default: the tailscaled socket for the peer traffic probe
+#tailscale_socket = /var/run/tailscale/tailscaled.sock
+# default: $CREDENTIALS_DIRECTORY/media under systemd (LoadCredential=), else /etc/daybook/credentials
+#media_cred_path = /etc/daybook/credentials
+#top_n = 20
+# seconds between per-process scans: 1, 2 or 5 (longer = less CPU, coarser process history; frames still arrive every second)
+#proc_scan_sec = 1
+# 2 GiB: below this free space on data_dir's volume, 1-s history pauses (rollups continue)
+#disk_floor_bytes = 2147483648
+# days of 1-min history, and of 1-h history (0 = 2 calendar years)
+#t1_days = 30
+#t2_days = 0
+# optional extra masking rules for command lines, one name<TAB>description<TAB>regexp per line; they only add to the built-ins (missing file = none)
+# a rule's name and description reach stream clients, its regexp does not; no literal secrets are needed in the file's descriptions
+#mask_extra_file = /etc/daybook/mask-extra.conf
+# history reads (a client's catch-up, backfill or range) pace themselves to 0.8 of the CPU the unit's cpu.max allows
+# (unpaced when it has no quota), so they leave the 1-s sampling most of its budget; off runs them unpaced, a baseline
+#pace_reads = on
+# Windows-only keys, unused here: jobs_file, job_wrapper, constable_file, nvml_path, cpu_rate, cpu_floor_pct, cpu_ceiling_pct, mem_limit_mb, ws_min_mb, mem_lock_mb
+# (the CPU cap: cpu_floor_pct 15 to cpu_ceiling_pct 50 % of one core, adapting to the machine's load; or cpu_rate N, a fixed
+# cap in 1/100 % of the whole machine, never with the percentages)

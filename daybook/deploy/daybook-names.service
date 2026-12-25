@@ -1,0 +1,9 @@
+[Unit]
+Description=daybook: docker container names -> /var/lib/daybook/containers.json
+After=docker.service
+
+[Service]
+Type=oneshot
+# docker down: the run is skipped (not failed), so a stopped docker doesn't count as a failure.
+ExecCondition=/usr/bin/systemctl is-active --quiet docker.service
+ExecStart=/usr/local/sbin/daybook-names

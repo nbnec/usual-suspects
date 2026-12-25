@@ -1,0 +1,9 @@
+[Unit]
+Description=daybook: server flags (free space, collector health and memory) with edge-triggered alerts
+
+[Service]
+Type=oneshot
+TimeoutStartSec=90
+ExecStart=/usr/local/sbin/daybook-flags
+StateDirectory=daybook-flags
+StateDirectoryMode=0700

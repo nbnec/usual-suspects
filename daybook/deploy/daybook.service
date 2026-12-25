@@ -1,0 +1,58 @@
+# /etc/systemd/system/daybook.service  (daybook server monitor; Usual Suspects repo daybook/deploy, installed by install-daybook.sh)
+# Samples the host every second, keeps history in /var/lib/daybook, serves frames on /run/daybook/stream.sock to the
+# SSH forced command (52-daybook.conf). Listens on no network port.
+[Unit]
+Description=daybook server monitor
+# Ordering only: daybook must start without the network, the clock, tailscaled or the /srv/media mount (its probes
+# report "not ready" and recover), so there is no Requires= on any of them.
+After=network-online.target time-sync.target tailscaled.service
+Wants=network-online.target time-sync.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=daybook
+Group=daybook
+ExecStart=/usr/local/bin/daybook run
+LoadCredential=media:/etc/daybook/credentials
+Restart=always
+RestartSec=5
+# backoff: 5 s doubling up to 60 s over 4 steps (systemd >= 254)
+RestartSteps=4
+RestartMaxDelaySec=60
+
+# Budget: < 1 % of one core on average; these are hard caps.
+CPUQuota=10%
+# 1 s period: the once-a-second burst (~20 ms) fits in one 50 ms slice. With the default 100 ms period
+# daybook was throttled in most periods, which showed up as host CPU pressure and inflated its own pings.
+CPUQuotaPeriodSec=1s
+MemoryMax=200M
+OOMScoreAdjust=500
+Nice=10
+IOWeight=10
+# Soft heap target below MemoryMax: the Go GC works harder before the kernel kills.
+Environment=GOMEMLIMIT=150MiB
+
+# Writable: only /var/lib/daybook and /run/daybook (both 0700 daybook).
+StateDirectory=daybook
+StateDirectoryMode=0700
+RuntimeDirectory=daybook
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=no
+UMask=0077
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Deliberately NOT set: ProtectProc=/ProcSubset= (daybook reads every /proc/<pid>), and PrivateDevices=/
+# ProtectKernelTunables=/ProtectKernelModules=/ProtectKernelLogs=/ProtectControlGroups= (they hide or remount
+# /proc/pressure, /sys/fs/cgroup and /proc/fs/cifs that the samplers read).
+# /srv/media (the mounted storage, mount_path) is an x-systemd.automount CIFS mount, ro, dir_mode=0555: a stat from here triggers the mount,
+# and ProtectSystem=strict only makes it read-only for daybook, which is all it needs.
+
+[Install]
+WantedBy=multi-user.target
