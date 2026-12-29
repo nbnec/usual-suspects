@@ -1666,3 +1666,31 @@ func TestReadIsIOMinusWrite(t *testing.T) {
 		t.Errorf("%d series, want the 9 of the bucket: nothing is stored", len(d.Series))
 	}
 }
+
+// Row 31: a cgroup that starts late but leads the last tenth of the range takes the last named slot from one with a larger
+// total; the slot count stays n, and the displaced one folds into "other".
+func TestStackTopNRisingSlot(t *testing.T) {
+	var fs []serverFrame
+	for i := range 100 {
+		f := serverFrame{T: 1000 + int64(i)}
+		late := 0.0
+		if i >= 92 {
+			late = 80
+		}
+		for _, c := range []struct {
+			n string
+			v float64
+		}{{"a", 60}, {"b", 50}, {"c", 20}, {"d", late}, {"e", 1}} {
+			f.Cgroups = append(f.Cgroups, serverCgroup{Kind: "container", Name: c.n, CPU: c.v})
+		}
+		fs = append(fs, f)
+	}
+	d := buildData(ServerView{Frames: fs}, false)
+	layers, other := StackTopN(d, "cg.cpu", 3)
+	if got := names(layers); len(got) != 3 || got[0] != "container/a" || got[1] != "container/b" || got[2] != "container/d" {
+		t.Fatalf("layers = %v, want a, b, then the riser d", got)
+	}
+	if other.Mean[0] != 20+1 {
+		t.Fatalf("other at t0 = %v, want c+e = 21", other.Mean[0])
+	}
+}

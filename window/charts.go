@@ -990,6 +990,7 @@ func StackTopN(d *serverData, resource string, n int) (layers []Layer, other Lay
 		all = append(all, r)
 	}
 	slices.SortFunc(all, func(a, b ranked) int { return cmp.Or(cmp.Compare(b.total, a.total), cmp.Compare(a.name, b.name)) })
+	risingSlot(d, all, n, func(r ranked) []float64 { return r.mean })
 	other = Layer{Name: "other", Colour: darkTok.Other, Mean: make([]float64, len(d.Ts))}
 	if c := d.Series[scanSeries]; c != nil && resource == "proc.cpu" {
 		for i, v := range c.Mean {
@@ -1011,6 +1012,35 @@ func StackTopN(d *serverData, resource string, n int) (layers []Layer, other Lay
 		}
 	}
 	return layers, other
+}
+
+// risingSlot gives the last of the n named slots to the name that leads the last tenth of the range, when that is not
+// already a named one and it beats the slot's holder there (backlog row 31: a heavy process started recently stayed in
+// "other", because the ranking is by total over the whole range). all is sorted by total; the slot count stays n.
+func risingSlot[T any](d *serverData, all []T, n int, mean func(T) []float64) {
+	if n < 2 || len(all) <= n || len(d.Ts) == 0 {
+		return
+	}
+	last := len(d.Ts) - 1
+	end := d.Ts[last] + max(d.Step[last], 1)
+	from := end - (end-d.Ts[0])/10
+	tail := func(m []float64) (s float64) {
+		for i, t := range d.Ts {
+			if t >= from {
+				s += m[i] * float64(max(d.Step[i], 1))
+			}
+		}
+		return
+	}
+	best, bestTail := -1, tail(mean(all[n-1]))
+	for j := n; j < len(all); j++ {
+		if v := tail(mean(all[j])); v > bestTail {
+			best, bestTail = j, v
+		}
+	}
+	if best > 0 {
+		all[n-1], all[best] = all[best], all[n-1]
+	}
 }
 
 // familyParts splits a stack family into the prefix and suffix around the layer name: "cg.cpu" is cg.<name>.cpu, and a
