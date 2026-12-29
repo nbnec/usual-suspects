@@ -69,9 +69,7 @@ func programName(path string) string {
 			if d == "" {
 				d = versionString(p, "ProductName")
 			}
-			if d != "" {
-				name = strings.TrimSpace(descSplit.Split(d, 2)[0])
-			}
+			name = descName(d)
 		}
 	}
 	// An executable deleted or replaced (updater) while running lives on under \$recycle.bin\ with a binary file name, which
@@ -97,6 +95,16 @@ func programName(path string) string {
 	progCache[path] = name
 	progMu.Unlock()
 	return name
+}
+
+// descName is a version-info description cut at " - "; "" when it names nothing (a Chocolatey shim with no description of
+// its own says "ShimGen generated shim"), so the caller falls back to the file name.
+func descName(d string) string {
+	n := strings.TrimSpace(descSplit.Split(d, 2)[0])
+	if n == "ShimGen generated shim" {
+		return ""
+	}
+	return n
 }
 
 // openablePath: a drive-letter path only (c:\...). The path comes from the unauthenticated localhost UDP port, and a UNC or

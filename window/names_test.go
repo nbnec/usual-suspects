@@ -55,3 +55,18 @@ func TestProgCacheBounded(t *testing.T) {
 		t.Fatalf("progCache has %d entries, max %d", n, progCacheMax)
 	}
 }
+
+// Row 32: a Chocolatey shim without its own description says "ShimGen generated shim - Chocolatey Shim"; that names nothing,
+// so the file name is used. A shim with a real description keeps it.
+func TestDescNameSkipsGenericShim(t *testing.T) {
+	for d, want := range map[string]string{
+		"ShimGen generated shim - Chocolatey Shim": "",
+		"7-Zip Console - Chocolatey Shim":          "7-Zip Console",
+		"Firefox":                                  "Firefox",
+		"":                                         "",
+	} {
+		if got := descName(d); got != want {
+			t.Errorf("descName(%q) = %q, want %q", d, got, want)
+		}
+	}
+}
