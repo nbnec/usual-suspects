@@ -311,6 +311,17 @@ try {
         "denylist clean ($($rules.Count) patterns; shipped files and unpacked source.zip)"
     }
 
+    # daybook's two CPU-timing tests run first, from a compiled binary, so the machine has to stay quiet for about 3 minutes
+    # rather than the 12 to the end of the suites. Beside its siblings the startup test measures 0.54 to 0.65 CPU-s, alone 0.4; its
+    # limit is 0.5. The spinning-threads test needs 8 idle cores for its 8 CPU-s ± 10 %. Other work on the machine (a game, a call,
+    # Defender scanning a fresh build) adds and nothing takes away: so they run alone, up to three times.
+    $startup = '^(TestStartupCPUSeconds|TestSelfUsageCountsSpinningThreads)$'
+    $dayTest = Join-Path $tmp 'daybook.test.exe'
+    Invoke-Native 'go test -c (daybook)' go @('-C', (Join-Path $a 'src\daybook'), 'test', '-c', '-o', $dayTest, '.')
+    Push-Location (Join-Path $a 'src\daybook')
+    try { Invoke-NativeRetry 'daybook timing tests' $dayTest @('-test.count=1', '-test.v', '-test.run', $startup) }
+    finally { Pop-Location }
+
     foreach ($m in 'window', 'ui', 'daybook', 'constable') {
         $d = Join-Path $a "src\$m"
         "go vet + go test in exported $m ..."
@@ -318,13 +329,9 @@ try {
         $vetFlags = if ($m -eq 'constable') { @('-unsafeptr=false') } else { @() }
         $tagFlags = if ($Overlay -and $m -eq 'window') { @('-tags=owner') } else { @() }   # check the owner files in the build that ships them
         Invoke-Native "go vet ($m)" go (@('-C', $d, 'vet') + $tagFlags + $vetFlags + './...')
-        # One suite at a time: beside its siblings daybook's startup test measures 0.54 to 0.65 CPU-s, alone 0.4; its limit is 0.5.
-        # Programs that use the graphics chip (a game, a call) add to it as well, and nothing takes away: so it runs last, up to three times.
-        # The spinning-threads test needs 8 idle cores for its 8 CPU-s ± 10 %, and other work on the machine takes them: same treatment.
-        $startup = '^(TestStartupCPUSeconds|TestSelfUsageCountsSpinningThreads)$'
+        # One suite at a time; the timing tests already ran above.
         $orderFlags = if ($m -eq 'daybook') { @('-p', '1', '-skip', $startup) } else { @() }
         Invoke-Native "go test ($m)" go (@('-C', $d, 'test') + $tagFlags + $orderFlags + './...')
-        if ($m -eq 'daybook') { Invoke-NativeRetry 'go test (daybook, startup)' go @('-C', $d, 'test', '-count=1', '-v', '-run', $startup, '.') }
     }
 
     New-Item -ItemType Directory -Force (Split-Path -Parent $Out) | Out-Null
