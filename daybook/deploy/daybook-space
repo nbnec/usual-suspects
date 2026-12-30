@@ -3,7 +3,7 @@
 # Writes the free space of the storage behind space_remote to /var/lib/daybook/space.json as {"at":<unix>,"space":{"total","used","free"}}, 0644 daybook,
 # atomically (temp file in the same dir, then rename). Root runs it because the rclone remote named by space_remote in /etc/daybook/daybook.conf, and its key, are root's.
 # Any failure exits non-zero (OnFailure alert) and leaves the previous file in place.
-import json, os, pwd, subprocess, sys, tempfile, time
+import json, os, pwd, shutil, subprocess, sys, tempfile, time
 
 OUT = "/var/lib/daybook/space.json"
 CONF = "/etc/daybook/daybook.conf"
@@ -28,7 +28,10 @@ def read_remote(path):
 
 
 def main():
-    cmd = ["/usr/local/bin/rclone", "--config", "/root/.config/rclone/rclone.conf", "about", read_remote(CONF), "--json"]
+    rclone = shutil.which("rclone", path="/usr/local/bin:/usr/bin:/bin")  # rclone's own installer, or a package
+    if not rclone:
+        sys.exit("daybook-space: rclone is not in /usr/local/bin, /usr/bin or /bin")
+    cmd = [rclone, "--config", "/root/.config/rclone/rclone.conf", "about", read_remote(CONF), "--json"]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:

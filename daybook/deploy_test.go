@@ -414,6 +414,28 @@ func TestSpaceReadsRemote(t *testing.T) {
 	}
 }
 
+// Both scripts reload the sshd unit the system has: ssh, or sshd where only that exists; ssh where systemctl can't tell.
+func TestSSHUnit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("runs the scripts' ssh_unit under bash; the Linux gate runs it")
+	}
+	for _, script := range []string{"deploy/install-daybook.sh", "deploy/uninstall-daybook.sh"} {
+		for units, want := range map[string]string{"ssh.service": "ssh", "sshd.service": "sshd", "ssh.service sshd.service": "ssh", "": "ssh"} {
+			bin := t.TempDir()
+			fake := "#!/bin/sh\n[ \"$1\" = cat ] || exit 9\ncase ' " + units + " ' in *\" $2 \"*) exit 0 ;; esac\nexit 1\n"
+			if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(fake), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "-c", `eval "$(grep '^ssh_unit()' "$1")" && ssh_unit`, "bash", script)
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			if got := strings.TrimSpace(string(out)); err != nil || got != want {
+				t.Errorf("%s with units %q: reloads %q (%v), want %s", script, units, got, err, want)
+			}
+		}
+	}
+}
+
 // uninstall-daybook.sh looks paths up only in the --backup-list files it is given; a named file that is missing refuses.
 func TestUninstallBackupLists(t *testing.T) {
 	if runtime.GOOS != "linux" {

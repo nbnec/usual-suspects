@@ -13,6 +13,7 @@
   the This computer tab, with a range of 60 minutes. On a laptop with a GPU it is a few percent.
 - **Tested on** Windows 11 Pro 24H2, on a laptop, and Windows 11 Enterprise LTSC 2024 (build 26100), in a virtual machine
   without a battery or an NVIDIA GPU. Windows 10 is untested. The server collector was tested on Ubuntu.
+  Its installer needs systemd and OpenSSH with the `sshd_config.d` folder, and is untested on Fedora, RHEL and Arch.
 
 ## Not in this release, but wanted
 

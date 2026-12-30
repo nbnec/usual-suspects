@@ -78,6 +78,8 @@ fi
 
 run() { if [ "$DRY" = 1 ]; then echo "would: $*"; else "$@"; fi; }
 sysd() { if [ "${NO_SYSTEMD:-}" = 1 ]; then echo "NO_SYSTEMD=1: skipped systemctl $*"; else run systemctl "$@"; fi; }
+# sshd's unit: ssh on Debian and Ubuntu, sshd on Fedora, RHEL and Arch
+ssh_unit() { if ! systemctl cat ssh.service >/dev/null 2>&1 && systemctl cat sshd.service >/dev/null 2>&1; then echo sshd; else echo ssh; fi; }
 # samebytes <src> <dst>: dst is a regular file (not a link) with this content
 samebytes() { [ ! -L "$2" ] && [ -f "$2" ] && cmp -s "$1" "$2"; }
 # fixmode <dst> <mode>: same content already there; only owner/mode are put right, in place
@@ -146,7 +148,7 @@ if samebytes "$HERE/52-daybook.conf" "$SSHD_CONF"; then fixmode "$SSHD_CONF" 644
 elif [ "$DRY" = 1 ]; then
   echo "would: install -m 0644 -o root -g root $HERE/52-daybook.conf $SSHD_CONF"
   echo "would: sshd -t   (on failure: put the previous $SSHD_CONF back or remove it, exit 1, no reload)"
-  echo "would: systemctl reload ssh"
+  echo "would: systemctl reload $(ssh_unit)"
 else
   old=""
   if [ -f "$SSHD_CONF" ]; then old=$(mktemp); cp -p "$SSHD_CONF" "$old"; fi
@@ -158,7 +160,7 @@ else
   fi
   [ -n "$old" ] && rm -f "$old"
   echo "installed: $SSHD_CONF (sshd -t OK)"
-  sysd reload ssh
+  sysd reload "$(ssh_unit)"
 fi
 
 # ---- the window's key (only when provided; root-owned so the account cannot change it)

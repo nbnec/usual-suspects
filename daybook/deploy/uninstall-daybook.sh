@@ -47,6 +47,8 @@ done
 
 run() { if [ "$DRY" = 1 ]; then echo "would: $*"; else "$@"; fi; }
 sysd() { if [ "${NO_SYSTEMD:-}" = 1 ]; then echo "NO_SYSTEMD=1: skipped systemctl $*"; else run systemctl "$@"; fi; }
+# sshd's unit: ssh on Debian and Ubuntu, sshd on Fedora, RHEL and Arch
+ssh_unit() { if ! systemctl cat ssh.service >/dev/null 2>&1 && systemctl cat sshd.service >/dev/null 2>&1; then echo sshd; else echo ssh; fi; }
 
 # ---- stop and disable (a unit that is not installed is fine)
 sysd disable --now "${TIMERS[@]}" "${SERVICES[@]}" || true
@@ -54,7 +56,7 @@ sysd disable --now "${TIMERS[@]}" "${SERVICES[@]}" || true
 # ---- sshd block first, validated before the reload; if sshd -t fails without it, it is put back
 if [ -e "$SSHD_CONF" ]; then
   if [ "$DRY" = 1 ]; then
-    echo "would: rm $SSHD_CONF, then sshd -t (on failure: put it back, exit 1, no reload), then systemctl reload ssh"
+    echo "would: rm $SSHD_CONF, then sshd -t (on failure: put it back, exit 1, no reload), then systemctl reload $(ssh_unit)"
   else
     held=$(mktemp)
     mv -f "$SSHD_CONF" "$held"
@@ -65,7 +67,7 @@ if [ -e "$SSHD_CONF" ]; then
     fi
     rm -f "$held"
     echo "removed: $SSHD_CONF (sshd -t OK)"
-    sysd reload ssh
+    sysd reload "$(ssh_unit)"
   fi
 else echo "absent: $SSHD_CONF"; fi
 
