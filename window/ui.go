@@ -23,7 +23,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-	"gioui.org/x/component"
 
 	"usualsuspects/ui/chart"
 	"usualsuspects/ui/theme"
@@ -194,16 +193,20 @@ type ui struct {
 	pendingTab   string     // a menu item's tab to show; layout shows it on the next frame (showTab needs its gtx)
 	pendingShort string     // "Set a short name…": the name for Settings' Short names field, filled on its seeding frame
 	tabBtn       [4]widget.Clickable
-	netViewDD    dropdown             // the Network tab's View (Traffic or Media pipeline) in the top bar
-	barBare      bool                 // the host top bar is short of room: its captions show as tooltips instead (fitBar)
-	barTips      [3]component.TipArea // View, Range, Group by while barBare
-	hosts        []*hostTab           // Remote (the server), local (daybook)
-	cur          *hostTab             // the host tab shown last; u.srv and u.sv are its client and state
-	hostShown    bool                 // a host tab has been shown: cur is one the user saw, not the initial remote
+	netViewDD    dropdown         // the Network tab's View (Traffic or Media pipeline) in the top bar
+	barBare      bool             // the host top bar is short of room: its captions show as tooltips instead (fitBar)
+	barFold      bool             // shorter still: Range and Group by are in the "⋯" menu (fitBar)
+	barMore      widget.Clickable // "⋯"
+	barTips      [4]tipArea       // View, Range, Group by while barBare, and "⋯"
+	moreX        int              // px, last frame: where "⋯" starts in the bar
+	tabsW, barW  int              // px, last frame: the tabs' width, and what the tabs, controls and flag line share
+	hosts        []*hostTab       // Remote (the server), local (daybook)
+	cur          *hostTab         // the host tab shown last; u.srv and u.sv are its client and state
+	hostShown    bool             // a host tab has been shown: cur is one the user saw, not the initial remote
 	srv          *ServerClient
 	sv           *srvTab
 	sweep        sweeper                // the flag chips' one-shot sweeps (sweep.go)
-	chipTip      []component.TipArea    // one tooltip per chip shown (flagline.go)
+	chipTip      []*tipArea             // one tooltip per chip shown (flagline.go)
 	tst          toastState             // the toast shown (comp_toast.go)
 	cp           clipState              // the private copy in flight and the "✓ Copied" mark (details.go)
 	sh           shellState             // the web search's approval and the shell calls' failures (search.go)

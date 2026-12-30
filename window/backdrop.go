@@ -21,6 +21,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 
 	"usualsuspects/ui/chart"
 	"usualsuspects/ui/theme"
@@ -325,6 +326,25 @@ func (u *ui) overGlass(c color.NRGBA) color.NRGBA {
 		return c
 	}
 	return u.tok.Text1
+}
+
+// cardLabel is a line of text in a data colour on a card. Whole window's translucent cards leave series colours under
+// 4.5:1, so there it is Text1 after a swatch of c, whatever c is: a column of them stays aligned.
+func (u *ui) cardLabel(gtx layout.Context, s string, c color.NRGBA, size unit.Sp) layout.Dimensions {
+	if u.glassLvl != lvlWhole {
+		return label(u.th, gtx, s, c, size)
+	}
+	w := u.swatchWidth(gtx)
+	g := gtx
+	g.Constraints.Min.X, g.Constraints.Max.X = max(gtx.Constraints.Min.X-w, 0), max(gtx.Constraints.Max.X-w, 0)
+	m := op.Record(gtx.Ops)
+	d := label(u.th, g, s, u.tok.Text1, size)
+	text := m.Stop()
+	u.swatch(gtx, c, d.Size.Y)
+	defer op.Offset(image.Pt(w, 0)).Push(gtx.Ops).Pop()
+	text.Add(gtx.Ops)
+	d.Size.X += w
+	return d
 }
 
 // swatch draws a series colour's 8-dp mark on a 1-dp opaque Bg rim (series colours keep 3:1 on Bg, not on glass),

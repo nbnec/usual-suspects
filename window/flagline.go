@@ -18,7 +18,6 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/x/component"
 
 	"usualsuspects/ui/chart"
 	"usualsuspects/ui/theme"
@@ -200,7 +199,7 @@ func (u *ui) flagRow(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	for len(u.chipTip) < len(cs)+1 { // one more for the "+N" chip
-		u.chipTip = append(u.chipTip, component.TipArea{})
+		u.chipTip = append(u.chipTip, new(tipArea))
 	}
 	w := gtx.Constraints.Max.X
 	shown, plus := u.chipsFit(gtx, cs, w)
@@ -212,7 +211,7 @@ func (u *ui) flagRow(gtx layout.Context) layout.Dimensions {
 		run = run && sweep && !u.reduceMotion()
 		sweeping = sweeping || run
 		m := op.Record(gtx.Ops)
-		d := u.tipIn(g, u.th, &u.chipTip[i], c.full, func(gtx layout.Context) layout.Dimensions { return u.drawChip(gtx, c, p, run) })
+		d := u.tipIn(g, u.th, u.chipTip[i], nil, c.full, func(gtx layout.Context) layout.Dimensions { return u.drawChip(gtx, c, p, run) })
 		call := m.Stop()
 		st := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
 		call.Add(gtx.Ops)

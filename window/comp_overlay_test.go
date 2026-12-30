@@ -16,7 +16,6 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/x/component"
 	"golang.org/x/image/math/fixed"
 )
 
@@ -398,9 +397,9 @@ func TestToastWakeups(t *testing.T) {
 
 func TestTipDelay(t *testing.T) {
 	c := newCtl()
-	var ta component.TipArea
+	var ta tipArea
 	w := func(gtx layout.Context) layout.Dimensions {
-		return c.u.tip(gtx, &ta, "raw: 0x1042", func(gtx layout.Context) layout.Dimensions {
+		return c.u.tip(gtx, &ta, nil, "raw: 0x1042", func(gtx layout.Context) layout.Dimensions {
 			return layout.Dimensions{Size: image.Pt(100, 20)}
 		})
 	}

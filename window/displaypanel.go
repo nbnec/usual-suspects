@@ -20,7 +20,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-	"gioui.org/x/component"
 
 	"usualsuspects/ui/theme"
 )
@@ -41,7 +40,7 @@ type displayPanel struct {
 	size, motion                dropdown // the text size; Reduce motion
 	menuFont, menuSize, glass   dropdown // menuFont, font: face and weight in one
 	names, font                 dropdown
-	glassTip, smoothTip         component.TipArea
+	glassTip, smoothTip         tipArea
 	tags                        []event.Tag       // the focusable controls of the last layout, top to bottom
 	spans                       []image.Rectangle // each tag's row in the rows' coordinates
 	reasonW                     int               // the layers field's refusal reason as laid out (tests)
@@ -124,6 +123,7 @@ func (u *ui) displayBtnRow(gtx layout.Context, ch []layout.FlexChild) layout.Dim
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			u.barW = gtx.Constraints.Max.X
 			m := op.Record(gtx.Ops)
 			d := layout.Flex{Alignment: layout.Middle}.Layout(gtx, ch...)
 			row := m.Stop()
@@ -425,7 +425,7 @@ func (u *ui) displayRows(gtx layout.Context, bottom int) layout.Dimensions {
 		}
 		p.tags = append(p.tags, &p.smooth)
 		p.drawn = append(p.drawn, smoothScrollText)
-		return u.tip(gtx, &p.smoothTip, smoothScrollText, func(gtx layout.Context) layout.Dimensions {
+		return u.tip(gtx, &p.smoothTip, &p.smooth, smoothScrollText, func(gtx layout.Context) layout.Dimensions {
 			return u.toggle(gtx, &p.smooth, "Smooth scrolling")
 		})
 	})
@@ -470,7 +470,7 @@ func (u *ui) displayRows(gtx layout.Context, bottom int) layout.Dimensions {
 		if p.glassTip.Visible() { // the tip's text is laid out only while it shows
 			p.drawn = append(p.drawn, glassText)
 		}
-		return u.tip(gtx, &p.glassTip, glassText, row("Glass", dd(&p.glass, glassNames[:], glassKeys[:], glassKey(st.Glass, st.HardEdges), "",
+		return u.tip(gtx, &p.glassTip, &p.glass.btn, glassText, row("Glass", dd(&p.glass, glassNames[:], glassKeys[:], glassKey(st.Glass, st.HardEdges), "",
 			func(st *settings, v string) { st.setGlass(v) })))
 	})
 

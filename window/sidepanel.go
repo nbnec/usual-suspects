@@ -20,7 +20,6 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/x/component"
 
 	"usualsuspects/ui/chart"
 )
@@ -30,12 +29,14 @@ const (
 	sidePanelMaxDp = 600
 	sideStripDp    = 34
 	sideDividerDp  = 6
+	sideKeyDp      = 10 // an arrow key's step on the divider
 )
 
 // sideState is the panel's widgets and what the last frame drew.
 type sideState struct {
 	collapse, expand widget.Clickable // the control in the open panel, and the strip
-	tips             [2]component.TipArea
+	tips             [2]tipArea
+	divider          int // the divider's focus tag: Left and Right move it
 	drag             gesture.Drag
 	click            gesture.Click // a double-click resets the width
 	hover            gesture.Hover // the collapse control shows while the pointer is over the panel
@@ -79,6 +80,25 @@ func (u *ui) sideEvents(gtx layout.Context, body int) {
 	if s.collapse.Clicked(gtx) {
 		toggle(true, &s.expand)
 	}
+	setPx := func(px int) { // the panel px wide, clamped
+		w := sideWidthDp(int(math.Round(float64(max(px, 1))/float64(gtx.Metric.PxPerDp))), float32(body)/gtx.Metric.PxPerDp) // 0 would mean the default width
+		u.settings.set(func(st *settings) { st.SidePanelDp = w })
+	}
+	for keyed := s.px; ; { // several presses in one frame add up
+		ev, ok := gtx.Event(key.FocusFilter{Target: &s.divider},
+			key.Filter{Focus: &s.divider, Name: key.NameLeftArrow}, key.Filter{Focus: &s.divider, Name: key.NameRightArrow})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press && s.px > 0 {
+			step := gtx.Dp(sideKeyDp)
+			if e.Name == key.NameRightArrow { // the divider goes right: a narrower panel
+				step = -step
+			}
+			keyed += step
+			setPx(keyed)
+		}
+	}
 	var e pointer.Event
 	for {
 		ev, ok := s.drag.Update(gtx.Metric, gtx.Source, gesture.Horizontal)
@@ -93,9 +113,7 @@ func (u *ui) sideEvents(gtx layout.Context, body int) {
 		}
 	}
 	if e.Kind == pointer.Drag && s.px > 0 { // the divider moved with last frame's width: the panel grows as the pointer goes left of it
-		px := s.px - int(math.Round(float64(e.Position.X-s.off)))
-		w := sideWidthDp(int(math.Round(float64(px)/float64(gtx.Metric.PxPerDp))), float32(body)/gtx.Metric.PxPerDp)
-		u.settings.set(func(st *settings) { st.SidePanelDp = w })
+		setPx(s.px - int(math.Round(float64(e.Position.X-s.off))))
 	}
 	for {
 		c, ok := s.click.Update(gtx.Source)
@@ -138,11 +156,15 @@ func (u *ui) sideDock(gtx layout.Context, dock, panel int) layout.Dimensions {
 	area := clip.Rect{Max: div}.Push(gtx.Ops)
 	s.drag.Add(gtx.Ops)
 	s.click.Add(gtx.Ops)
+	event.Op(gtx.Ops, &s.divider)
 	pointer.CursorColResize.Add(gtx.Ops)
 	area.Pop()
 	g := image.Pt(gtx.Dp(2), gtx.Dp(40))
 	g0 := image.Pt((div.X-g.X)/2, (div.Y-g.Y)/2)
 	chart.FillRect(gtx.Ops, image.Rectangle{Min: g0, Max: g0.Add(g)}, u.tok.Border)
+	if gtx.Focused(&s.divider) {
+		chart.InnerStroke(gtx.Ops, image.Rectangle{Max: div}, 0, gtx.Dp(2), u.tok.Series[0])
+	}
 
 	defer op.Offset(image.Pt(div.X, 0)).Push(gtx.Ops).Pop()
 	pr := image.Pt(panel-div.X, size.Y)
@@ -154,7 +176,7 @@ func (u *ui) sideDock(gtx layout.Context, dock, panel int) layout.Dimensions {
 		layout.Expanded(u.serverSide),
 		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 4, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return u.tip(gtx, &s.tips[1], "Collapse the events panel", func(gtx layout.Context) layout.Dimensions {
+				return u.tip(gtx, &s.tips[1], &s.collapse, "Collapse the events panel", func(gtx layout.Context) layout.Dimensions {
 					return s.collapse.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						sz := image.Pt(gtx.Dp(24), gtx.Dp(24))
 						focus := gtx.Focused(&s.collapse)
@@ -193,7 +215,7 @@ func (u *ui) sideStrip(gtx layout.Context) layout.Dimensions {
 	size := gtx.Constraints.Max
 	n := evCount(s.rangeEvents())
 	s.sideLines = append(s.sideLines, n)
-	return u.tip(gtx, &sd.tips[0], "Expand the events panel", func(gtx layout.Context) layout.Dimensions {
+	return u.tip(gtx, &sd.tips[0], &sd.expand, "Expand the events panel", func(gtx layout.Context) layout.Dimensions {
 		return sd.expand.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			r := image.Rectangle{Max: size}
 			u.panelGround(gtx, r, 0, u.tok.Surface1)

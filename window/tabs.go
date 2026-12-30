@@ -10,11 +10,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gioui.org/io/event"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
+	"gioui.org/widget/material"
 
 	"usualsuspects/ui/chart"
 )
@@ -167,11 +169,16 @@ func (u *ui) startServer(width int, gtx layout.Context) {
 // and Range on the Network tab), and on a host tab its flag line and the ◐ Display button at the right.
 func (u *ui) tabBar(gtx layout.Context) layout.Dimensions {
 	var ch []layout.FlexChild
+	u.tabsW = gtx.Dp(8) // the gap after them
 	for i := range tabNames {
 		if !tabShown(tabNames[i]) {
 			continue
 		}
-		ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.tabCell(gtx, i) }))
+		ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			d := u.tabCell(gtx, i)
+			u.tabsW += d.Size.X
+			return d
+		}))
 	}
 	ch = append(ch, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
 	return layout.Inset{Left: unit.Dp(4), Right: unit.Dp(4), Top: unit.Dp(4), Bottom: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -231,30 +238,89 @@ func (u *ui) barCaption(gtx layout.Context, text string) layout.Dimensions {
 	})
 }
 
-// fitBar decides, from the room the flag line got this frame (gtx's Max.X), whether the next frame's host bar shows
-// its captions. A bar short of room drops them first (each becomes its control's tooltip); only then does the flag line
-// lose room, never a control. The two answers agree on the same widths (captions shown iff the room left with them would
-// still hold the flag line whole), so the bar never flips back and forth; a flip asks for one more frame.
+// flagRoomDp is the room the flag line keeps before Range and Group by fold away: a short chip and "+N".
+const flagRoomDp = 120
+
+// barText is the host bar's field texts as shown: View, Range, Group by.
+func (s *srvTab) barText(local bool) [3]string {
+	t := [3]string{"", rangeShort(s.rangeSec), "Process"}
+	if local {
+		t[0] = viewNames[s.lview]
+	}
+	for _, w := range remoteViews {
+		if !local && remoteViewOn(s.lview, w.v) {
+			t[0] = w.name
+		}
+	}
+	if !s.byProc {
+		t[2] = map[bool]string{true: "Program group", false: "cgroup"}[local]
+	}
+	return t
+}
+
+// fitBar decides, from the widths the tabs and the bar had this frame, how the next frame's host bar shows. A bar short
+// of room drops the captions first (each becomes its control's tooltip), then folds Range and Group by into the "⋯" menu
+// once the flag line would get less than flagRoomDp (or than its own need): no control is ever cut for the flag line's
+// sake. The answer depends on natural widths only, never on the state shown, so the bar can't flip back and forth; a
+// change asks for one more frame.
 func (u *ui) fitBar(gtx layout.Context) {
-	capW := 0
-	for _, c := range barCaptions {
+	width := func(w layout.Widget) int { // w's natural width; drawn nowhere
 		m := op.Record(gtx.Ops)
+		defer m.Stop()
 		g := gtx
 		g.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}
-		capW += u.barCaption(g, c).Size.X
-		m.Stop()
+		return w(g).Size.X
 	}
-	// the flag line's natural width with its insets. With no flag, still its insets: a squeezed last control leaves a
-	// pixel or two (Flex gives each rigid child what is left), not 0.
+	caps, bare := 0, 0
+	for i, text := range u.sv.barText(u.cur.name == tabLocal) {
+		field := width(func(gtx layout.Context) layout.Dimensions {
+			return u.ctlFrame(gtx, u.tok.Surface2, false, func(gtx layout.Context) layout.Dimensions {
+				l := material.Body2(u.mth, ddLabel(text)) // not ctlText: tests count its text as drawn
+				l.MaxLines = 1
+				return l.Layout(gtx)
+			})
+		})
+		caps += width(func(gtx layout.Context) layout.Dimensions { return u.barCaption(gtx, barCaptions[i]) }) + field
+		bare += gtx.Dp(8) + field
+	}
+	// the flag line's natural width with its insets
 	need := gtx.Dp(16) + u.flagNeed(gtx)
-	withCaps := gtx.Constraints.Max.X // the room with the captions shown
-	if u.barBare {
-		withCaps -= capW
-	}
-	if bare := withCaps < need; bare != u.barBare {
-		u.barBare = bare
+	room := u.barW - u.tabsW // for the controls and the flag line
+	b := room-caps < need
+	f := b && room-bare < min(need, gtx.Dp(16+flagRoomDp))
+	if b != u.barBare || f != u.barFold {
+		u.barBare, u.barFold = b, f
 		gtx.Execute(op.InvalidateCmd{})
 	}
+}
+
+// moreBtn is the folded bar's "⋯": a menu with Range and Group by, the current choice ticked.
+func (u *ui) moreBtn(gtx layout.Context, groups []string) layout.Dimensions {
+	s := u.sv
+	tick := func(on bool, text string) string {
+		if on {
+			return "✓ " + text
+		}
+		return text
+	}
+	if u.barMore.Clicked(gtx) {
+		var ranges, by []menuItem
+		for _, i := range s.shownRanges() {
+			sec := serverRanges[i].sec
+			ranges = append(ranges, menuItem{Label: tick(sec == s.rangeSec, rangeShort(sec)), Do: func() { u.pickRange(sec) }})
+		}
+		for i, g := range groups {
+			by = append(by, menuItem{Label: tick(s.byProc == (i == 1), g), Do: func() { s.byProc = i == 1 }})
+		}
+		u.openMenu(image.Pt(gtx.Dp(4)+u.moreX, u.dp.top), "", []menuItem{{Label: "Range", Sub: ranges}, {Label: "Group by", Sub: by}}, &u.barMore)
+	}
+	return u.tip(gtx, &u.barTips[3], &u.barMore, "Range and Group by", func(gtx layout.Context) layout.Dimensions {
+		return u.barMore.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return u.ctlFrame(gtx, u.tok.Surface2, gtx.Focused(&u.barMore), func(gtx layout.Context) layout.Dimensions {
+				return u.ctlText(gtx, "⋯", u.tok.Text1)
+			})
+		})
+	})
 }
 
 // rangeShort is a range's segment text: "5 m", "1 h", "7 d".
@@ -285,6 +351,7 @@ func (u *ui) hostControls() []layout.FlexChild {
 		}
 	}
 	shown := s.shownRanges()
+	fields := [3]event.Tag{&s.viewDD.btn, &s.rangeDD.btn, &s.groupDD.btn}
 	// ctl is control i: after its caption, or with the caption as its tooltip while the bar is short of room (fitBar)
 	ctl := func(i int, w0 layout.Widget) []layout.FlexChild {
 		// a control keeps its natural width: squeezed, a dropdown shrank to 0 and handed its room to the flag line, so fitBar
@@ -297,20 +364,25 @@ func (u *ui) hostControls() []layout.FlexChild {
 			return []layout.FlexChild{u.barLabel(barCaptions[i]), layout.Rigid(w)}
 		}
 		return []layout.FlexChild{layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return u.tip(gtx, &u.barTips[i], barCaptions[i], w)
+			return u.tip(gtx, &u.barTips[i], fields[i], barCaptions[i], w)
 		})}
 	}
-	return slices.Concat(
-		ctl(0, func(gtx layout.Context) layout.Dimensions {
-			d, n := u.dropdown(gtx, &s.viewDD, views, sel)
-			if n != sel {
-				s.lview = n
-				if !local {
-					s.lview = remoteViews[n].v
-				}
+	view := ctl(0, func(gtx layout.Context) layout.Dimensions {
+		d, n := u.dropdown(gtx, &s.viewDD, views, sel)
+		if n != sel {
+			s.lview = n
+			if !local {
+				s.lview = remoteViews[n].v
 			}
-			return d
-		}),
+		}
+		u.moreX = u.tabsW + gtx.Dp(16) + d.Size.X // "⋯" follows View and two 8-dp gaps
+		return d
+	})
+	if u.barFold {
+		return append(view, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.moreBtn(gtx, groups) }))
+	}
+	return slices.Concat(view,
 		ctl(1, func(gtx layout.Context) layout.Dimensions {
 			secs := make([]int64, len(shown))
 			for j, i := range shown {

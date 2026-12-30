@@ -63,22 +63,12 @@ func TestGlassLevels(t *testing.T) {
 	}
 }
 
-// seriesText is a known limit: text in a series colour on a card or a plot
-// (the Events table's kinds, the Network busiest list, values over plots) is below 4.5:1 even on an opaque ground in
-// solid, and stays so on Whole window's 93 % cards. Any other colour on a card must pass.
-var seriesText = func() map[color.NRGBA]bool {
-	k := theme.Dark()
-	m := map[color.NRGBA]bool{}
-	for _, c := range k.Series {
-		m[c] = true
-	}
-	return m
-}()
-
 // Readability over the worst desktops (white, the inactive grey, saturated red and green), per mode:
 //   - every text colour drawn anywhere in panels and whole keeps 4.5:1 over the scrim, the thinnest ground text can
 //     sit on there (plots and cards are denser); Text3 is Text2 there and series colours turn Text1 (overGlass);
 //   - chrome draws text over glass only on the bars, which onBacking limits to Text1, Warn and Crit over the Backing;
+//   - in whole every text on a card keeps 4.5:1 too (cardLabel); in the other modes text in a series colour on an opaque
+//     card stays as it is, below 4.5:1 for five of the eight (the owner's choice, 2026-12-30);
 //   - in whole, Text1/Text2 keep 4.5:1 and every series line, the overlay and the highlight 3:1 over a plot.
 func TestTextOverGlassPerMode(t *testing.T) {
 	type use struct {
@@ -133,10 +123,7 @@ func TestTextOverGlassPerMode(t *testing.T) {
 				if m.key != glassWhole {
 					continue
 				}
-				switch r := glassContrast(c, k.Backing, scrim, plot); {
-				case r < 4.5 && seriesText[c]:
-					t.Logf("whole: %q in a series colour on a card: %.2f (the documented limit)", x.text, r)
-				case r < 4.5:
+				if r := glassContrast(c, k.Backing, scrim, plot); r < 4.5 {
 					t.Errorf("whole: %q in %v on a card: %.2f < 4.5", x.text, c, r)
 				}
 				continue

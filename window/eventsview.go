@@ -164,7 +164,7 @@ func (u *ui) eventsBody(gtx layout.Context) layout.Dimensions {
 			}
 			return layout.Flex{}.Layout(gtx,
 				col(110, func(gtx layout.Context) layout.Dimensions { return label(u.th, gtx, head, u.tok.Text2, bodySp) }),
-				col(130, func(gtx layout.Context) layout.Dimensions { return label(u.th, gtx, e.Kind, ColourFor(e.Kind), bodySp) }),
+				col(130, func(gtx layout.Context) layout.Dimensions { return u.cardLabel(gtx, e.Kind, ColourFor(e.Kind), bodySp) }),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return wrapLabel(u.th, gtx, e.Text, u.tok.Text1, bodySp, 0)
 				}))
