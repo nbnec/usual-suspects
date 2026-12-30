@@ -1,6 +1,7 @@
 //go:build !owner
 
-// The public build's media pipeline view: no add-on, so Status and Upload queue only, and no download-client text.
+// The media pipeline view without a private add-on (built with -tags=owner): Status and Upload queue
+// only, and no download-client text.
 package main
 
 import (

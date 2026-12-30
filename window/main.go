@@ -1,6 +1,6 @@
-// Usual Suspects window, Go version.
-// Same graphs, tables, names and history log as the earlier version, drawn with Gio (pure Go, Direct3D).
-// Only one of the two windows can run at a time: both listen on the collector's UDP port and write the same history files.
+// Usual Suspects window.
+// Drawn with Gio (pure Go, Direct3D). Only one window runs at a time: it listens on the collector's UDP port and writes
+// the history files.
 //
 //	usualsuspects.exe                    open the window (maximized on the monitor named by -panel or settings.monitor; else the primary)
 //	usualsuspects.exe -shot out.png -after 20   render one frame offscreen after collecting for N s, save it, exit

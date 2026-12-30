@@ -197,8 +197,8 @@ func TestSinceSkipsChunksByHeader(t *testing.T) {
 	}
 }
 
-// TestCmdlineNotStored: tier 0 keeps no command line, in its records or anywhere else on disk (owner: no data without a
-// reader; the stream strips them, and cmdline requests read the live process).
+// TestCmdlineNotStored: tier 0 keeps no command line, in its records or anywhere else on disk (nothing reads
+// them there: the stream strips them, and cmdline requests read the live process).
 func TestCmdlineNotStored(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir, plenty)

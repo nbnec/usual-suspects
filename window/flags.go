@@ -50,7 +50,7 @@ type flagSettings struct {
 	Off    []string           `json:"off,omitempty"`
 	Warn   map[string]float64 `json:"warn,omitempty"` // id or id prefix ("disk") -> threshold
 	Crit   map[string]float64 `json:"crit,omitempty"`
-	Notify map[string]string  `json:"notify,omitempty"` // id -> "folder" (the alert folder; "telegram" is read as it) | "none"
+	Notify map[string]string  `json:"notify,omitempty"` // id -> "folder" (the alert folder; "telegram", its old name, still works) | "none"
 	Quiet  string             `json:"quiet,omitempty"`  // "23:00-07:00" local; Critical is still sent
 }
 

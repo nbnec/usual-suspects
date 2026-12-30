@@ -12,7 +12,7 @@ import (
 // a constant: update it if the server's kernel or disk changes.
 const remoteSched = "none"
 
-type selSpan struct{ From, To int64 } // unix s; zero: no selection (`span` is taken, ui.go:71)
+type selSpan struct{ From, To int64 } // unix s; zero: no selection (`span` is a text span, ui.go)
 
 const composeNote = " If this container is part of a compose stack, `docker compose up` may recreate it."
 

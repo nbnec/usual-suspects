@@ -292,7 +292,7 @@ func TestIoniceBySched(t *testing.T) {
 		}
 	}
 	if remoteSched != "none" {
-		t.Errorf("remoteSched = %q; server-facts.md fact 3 says none", remoteSched)
+		t.Errorf("remoteSched = %q; want none, as measured", remoteSched)
 	}
 }
 

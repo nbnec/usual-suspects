@@ -3,7 +3,7 @@
 # SSH forced command (52-daybook.conf). Listens on no network port.
 [Unit]
 Description=daybook server monitor
-# Ordering only: daybook must start without the network, the clock, tailscaled or the /srv/media mount (its probes
+# Ordering only: daybook must start without the network, the clock, tailscaled or the mounted storage (its probes
 # report "not ready" and recover), so there is no Requires= on any of them.
 After=network-online.target time-sync.target tailscaled.service
 Wants=network-online.target time-sync.target
@@ -51,7 +51,7 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 # Deliberately NOT set: ProtectProc=/ProcSubset= (daybook reads every /proc/<pid>), and PrivateDevices=/
 # ProtectKernelTunables=/ProtectKernelModules=/ProtectKernelLogs=/ProtectControlGroups= (they hide or remount
 # /proc/pressure, /sys/fs/cgroup and /proc/fs/cifs that the samplers read).
-# /srv/media (the mounted storage, mount_path) is an x-systemd.automount CIFS mount, ro, dir_mode=0555: a stat from here triggers the mount,
+# The mounted storage (mount_path in daybook.conf) may be an x-systemd.automount mount: a stat from here triggers the mount,
 # and ProtectSystem=strict only makes it read-only for daybook, which is all it needs.
 
 [Install]

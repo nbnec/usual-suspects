@@ -105,7 +105,7 @@ func readJSON(path string) map[string]any {
 	return m
 }
 
-// rcloneSent asks the running rclone (remote control on 127.0.0.1:5572, credentials kept by upload-queue.ps1 in
+// rcloneSent asks the running rclone (remote control on 127.0.0.1:5572, credentials kept by the upload script in
 // %LOCALAPPDATA%\media-upload\rclone-rc.json) how many bytes it has sent since it started. rclone uploads of large
 // items write no upload-current.json, so without this the progress bar stayed at 0 %. ok=false when none runs.
 func rcloneSent(cl *http.Client) (sent float64, ok bool) {
@@ -148,7 +148,7 @@ var phaseHints = []struct {
 	{regexp.MustCompile(`start (S\d+) \(`), "upload "},
 	{regexp.MustCompile(`^remuxed and checked`), "remux"},
 	{regexp.MustCompile(`^bonus uploaded`), "extras"},
-	{regexp.MustCompile(`^box-remux started`), "{server} remux"},
+	{regexp.MustCompile(`^box-remux started`), "{server} remux"}, // the server's remux job, as the upload script logs it
 }
 
 func jobPhase(queueDir, job string) string {

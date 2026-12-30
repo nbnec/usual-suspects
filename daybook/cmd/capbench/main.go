@@ -1,9 +1,9 @@
 //go:build windows
 
 // capbench measures the collector's hard CPU cap offline: under a Windows Job Object
-// hard cap, how do the 1-s ticker's stalls and a read burst's length behave? From the capsweep tool.
+// hard cap, how do the 1-s ticker's stalls and a read burst's length behave?
 //
-// Workload as capsweep: about 60 MB of live decoded frames, steady per-second garbage, and a read burst of -frames
+// Workload: about 60 MB of live decoded frames, steady per-second garbage, and a read burst of -frames
 // frame decode+encodes every -burst seconds. -rate N holds a fixed cap; -adaptive drives the real daybook/capctl
 // controller once a second from the machine's busy share (GetSystemTimes) and this process's CPU, and moves the job's
 // rate as the collector does (no run queue: rqFresh is false). -pace share sleeps a burst whenever its CPU over the last

@@ -72,7 +72,7 @@ func TestMain(m *testing.M) {
 	createShortcut, removeShortcut = func(string) error { return noToast }, func() error { return noToast }
 	showToast, messageBox = func(string, string) error { return noToast }, func(string, bool) { panic(noToast) }
 	instanceMutex = func() (windows.Handle, error) { return 0, errors.New("tests take no single-instance name") } // instance_test.go fakes it
-	bringForward = func() { panic("tests never raise the owner's window") }
+	bringForward = func() { panic("tests never raise a running window") }
 	listMonitors = func() []monitorInfo { return nil } // monitors_test.go fakes a list; no test reads the real displays
 	applyPlacement = func(uintptr, *image.Rectangle) { panic("tests never move a real window") }
 	code := m.Run()

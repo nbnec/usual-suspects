@@ -113,7 +113,7 @@ func TestActionEntryIsNotFocus(t *testing.T) {
 	}
 }
 
-// No chart carries an ⓘ entry yet (the charts that do come with Tasks 6 and 7), so the test plants one in the legend the
+// The test plants its own ⓘ entry in the legend the
 // next frame reads, as srvChart does for a legendEntry with an action.
 func TestHelpHoverAndStick(t *testing.T) {
 	u, s := cpuViewUI(t)

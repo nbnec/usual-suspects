@@ -24,7 +24,7 @@ const (
 	notifyReraise    = 60 * time.Minute  // at most one raise per flag per this long (an escalation is exempt)
 	notifyClearAfter = 200 * time.Second // a flag must stay gone this long: a sleep-resume empties the list for 120 s, then re-raises after 60 s
 	notifyRetry      = 60 * time.Second  // after a failed write
-	notifyTitleMax   = 80                // the bot cuts longer titles
+	notifyTitleMax   = 80                // a program that reads the alert folder may cut longer titles
 )
 
 var badNameChar = regexp.MustCompile(`[^A-Za-z0-9._-]`)

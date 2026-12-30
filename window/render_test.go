@@ -12,7 +12,7 @@ import (
 	"gioui.org/op"
 )
 
-var renderDir = flag.String("render-dir", "", "write full-size PNGs of the owner-review screens here; without it TestRenderScreens is skipped")
+var renderDir = flag.String("render-dir", "", "write full-size PNGs of the main screens here; without it TestRenderScreens is skipped")
 
 // TestRenderScreens writes the screens a reviewer judges the palette on, at 100 %, on the goldens' setup (temp settings,
 // the injected clock in UTC, demo data, the seeded Network store):
