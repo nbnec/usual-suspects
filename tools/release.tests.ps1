@@ -165,6 +165,15 @@ try {
     Assert (@($h | Where-Object { $_ -ceq 'path in diff Zorp Blatt: zorp' }).Count -eq 1) "an entry as a file name is a hit in a push (got: $($h -join ' / '))"
     Assert (@($h | Where-Object { $_ -like 'commit * e-mail: zorp' }).Count -eq 2) "the e-mail entry in another case is a hit (got: $($h -join ' / '))"
 
+    # zip times are UTC, whatever this machine's zone is
+    $z = Join-Path $tmp 'ziptime'; New-Item -ItemType Directory (Join-Path $z 'sub') | Out-Null
+    $f = Join-Path $z 'sub\a.txt'; [IO.File]::WriteAllText($f, 'a'); [IO.File]::SetLastWriteTimeUtc($f, [DateTime]::new(2026, 5, 6, 7, 8, 10, [DateTimeKind]::Utc))
+    Write-UtcZip $z "$z.zip"
+    $a = [IO.Compression.ZipFile]::OpenRead("$z.zip"); $at = $a.Entries[0].LastWriteTime.DateTime.ToString('s'); $a.Dispose()
+    Assert ($at -eq '2026-05-06T07:08:10') "a zip entry names the UTC write time (got: $at)"
+    Expand-UtcZip "$z.zip" "$z-back"; $at = [IO.File]::GetLastWriteTimeUtc((Join-Path "$z-back" 'sub\a.txt')).ToString('s')
+    Assert ($at -eq '2026-05-06T07:08:10') "a file extracted from a UTC zip keeps its write time (got: $at)"
+
     # a step with retries: each run adds a line to the file and passes from line $n on
     $count = Join-Path $tmp 'runs.txt'; $env:RUNS = $count
     function Retry([int]$n) { [IO.File]::WriteAllText($count, ''); Invoke-NativeRetry 'step' pwsh @('-NoProfile', '-Command', "Add-Content `$env:RUNS x; exit [int](@(Get-Content `$env:RUNS).Count -lt $n)") -Pause 0 }

@@ -9,7 +9,9 @@ them. Once they are in Go's module cache, set `GOPROXY=off` to build offline.
 ## The release script
 
 `tools\release.ps1` produced the release. It builds from `git archive HEAD`, so it needs a git checkout, not only the
-extracted `source.zip`. It builds every program twice, in separate folders with separate caches, and fails unless all
+extracted `source.zip`. It sets `GOPROXY=off`, so first download the modules: run
+`go -C .\<module> mod download` for `window`, `ui`, `daybook` and `constable`. It builds every program
+twice, in separate folders with separate caches, and fails unless all
 SHA-256 hashes match. Then it runs `go vet` and `go test` on the exported source. It also looks for private identifiers from a
 list that is not published; without that list it skips the check and says so.
 

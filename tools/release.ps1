@@ -7,13 +7,14 @@ Writes only under -Out (default dist\usualsuspects-<short sha>, plus <that>.zip)
 Everything is built from `git archive HEAD` (the same source.zip that ships), twice, into two temp folders with separate Go
 build caches; the release fails unless every file has the same SHA-256 in both. It then fails on any denylisted text in any
 shipped file (exes as bytes, source.zip unpacked) and unless go vet and go test pass in the unpacked source. The denylist is
-release-denylist.txt beside this script (owner overlay file, not shipped); without it the identifier scan is skipped, loudly.
+release-denylist.txt beside this script (the maintainer's, not published); without it the identifier scan is skipped, loudly.
 
--Overlay builds the owner variant into dist\usualsuspects-<short sha>-owner: the overlay's window\*.go files whose first line is
+-Overlay builds the maintainer's own variant into dist\usualsuspects-<short sha>-owner: the overlay's window\*.go files whose first line is
 `//go:build owner` are added to the unpacked sources and the window is built with -tags=owner. It refuses, before building,
 when any overlay file differs from its copy in this working tree. The shipped source.zip stays the public git archive.
 -CheckPush scans what a push would publish (the tree of each pushed commit, the added lines of the pushed commits, their
 messages and author/committer names and e-mails) against the denylist; it exits 1 on any hit, and also when the denylist is missing.
+-Overlay and -CheckPush serve the maintainer's private add-on and pushes; a build from a public checkout needs neither.
 Dot-source the file to get the functions only.
 #>
 param([string]$Out, [string]$Overlay, [switch]$CheckPush)
@@ -202,8 +203,10 @@ function Build-Release([string]$Repo, [string]$Dir, [string]$Sha, [string]$Overl
     New-Item -ItemType Directory -Force $src, $out | Out-Null
     $zip = Join-Path $out 'source.zip'
     # autocrlf off: git archive would otherwise write CRLF files on a machine with core.autocrlf=true and change every hash and test.
-    Invoke-Native 'git archive' git @('-c', 'core.autocrlf=false', '-C', $Repo, 'archive', '--format=zip', 'HEAD', '-o', $zip)
-    Expand-Archive -LiteralPath $zip -DestinationPath $src
+    $tz = $env:TZ; $env:TZ = 'UTC0'   # zip entries carry no time zone: UTC, not this machine's
+    try { Invoke-Native 'git archive' git @('-c', 'core.autocrlf=false', '-C', $Repo, 'archive', '--format=zip', 'HEAD', '-o', $zip) }
+    finally { $env:TZ = $tz }
+    Expand-UtcZip $zip $src
     if ($Overlay) {   # owner-tagged window sources go into the unpacked tree only; the source.zip above stays public
         foreach ($g in Get-ChildItem -LiteralPath (Join-Path $Overlay 'window') -Filter '*.go' -File -ErrorAction SilentlyContinue) {
             if ((Get-Content -LiteralPath $g.FullName -TotalCount 1) -eq '//go:build owner') { Copy-Item -LiteralPath $g.FullName -Destination (Join-Path $src 'window') }
@@ -230,6 +233,20 @@ function Build-Release([string]$Repo, [string]$Dir, [string]$Sha, [string]$Overl
 
     $lines = Get-RelFiles $out | Sort-Object { $_.Rel } | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_.Path -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Rel }
     [IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS'), (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+}
+
+# Extracts a zip whose entries are in UTC: .NET reads an entry's time as local, so each file gets the right write time back.
+function Expand-UtcZip([string]$Zip, [string]$Dir) {
+    Expand-Archive -LiteralPath $Zip -DestinationPath $Dir
+    foreach ($f in Get-ChildItem -LiteralPath $Dir -Recurse -File -Force) { $f.LastWriteTimeUtc = [DateTime]::SpecifyKind($f.LastWriteTime, 'Utc') }
+}
+
+# Zips $Dir's files with their write times in UTC: .NET stores local time, and a zip entry names no zone. It changes the files'
+# write times in $Dir, so give it a copy nobody keeps.
+function Write-UtcZip([string]$Dir, [string]$Zip) {
+    foreach ($f in Get-ChildItem -LiteralPath $Dir -Recurse -File -Force) { $f.LastWriteTime = [DateTime]::SpecifyKind($f.LastWriteTimeUtc, 'Local') }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::CreateFromDirectory($Dir, $Zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 }
 
 # The built program must run and name the version: go build says nothing when -X names a variable that is not there.
@@ -340,8 +357,7 @@ try {
     New-Item -ItemType Directory -Force (Split-Path -Parent $Out) | Out-Null
     Copy-Item -LiteralPath (Join-Path $a 'out') -Destination $Out -Recurse
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::CreateFromDirectory($Out, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+    Write-UtcZip (Join-Path $a 'out') $zipPath
 } finally {
     if (Test-Path -LiteralPath $tmp) { [IO.Directory]::Delete($tmp, $true) }
 }
