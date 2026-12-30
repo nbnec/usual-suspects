@@ -1,6 +1,7 @@
 package sample
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,7 +9,7 @@ import (
 	"time"
 )
 
-// constable.json shape (constable/main.go:191-231,325): [up, down, up_tailnet, down_tailnet] B/s.
+// constable.json shape (constable/main.go, type packet): [up, down, up_tailnet, down_tailnet] B/s.
 const constableReal = `{"t":1700000000.75,"dt":0.25,"p":{"c:\\apps\\browser\\browser.exe":[0,6000,0,0],"c:\\apps\\vpn\\vpnclient.exe":[0,300,0,0],"c:\\apps\\tunnel\\tunnel.exe":[4000,70000,0,0],"c:\\apps\\sync\\syncd.exe":[8000,1000,0,0],"c:\\windows\\system32\\openssh\\ssh.exe":[0,64000,0,64000],"c:\\windows\\system32\\svchost.exe":[1000,1600,0,0]}}`
 
 func constableFile(t *testing.T, body string, mtime time.Time) *ConstableReader {
@@ -83,6 +84,38 @@ func TestConstableGarbageIsError(t *testing.T) {
 	got, _, err = r.Read(now)
 	if err != nil || got != nil {
 		t.Fatalf("error must be reported once, got %v %v", got, err)
+	}
+}
+
+// A read that meets constable replacing the file keeps the last result and retries on the next call; the third failure in
+// a row is an error, and a good read starts the count again.
+func TestConstableBusyFileRetried(t *testing.T) {
+	now := time.Now()
+	r := constableFile(t, constableReal, now.Add(-2*time.Second))
+	r.Read(now)
+	os.WriteFile(r.Path, []byte(`{"t":7,"p":{"c:\\x.exe":[1,2,0,0]}}`), 0o644)
+	os.Chtimes(r.Path, now, now)
+	busy := func(string) ([]byte, error) { return nil, errors.New("being used by another process") }
+	for range 2 {
+		r.readFile = busy
+		for i := range constableTries - 1 {
+			if got, _, err := r.Read(now); err != nil || len(got) == 0 {
+				t.Fatalf("failure %d: %v, %v; want the last result", i+1, got, err)
+			}
+		}
+		r.readFile = nil
+		if got, at, err := r.Read(now); err != nil || at != 7 || len(got) != 1 {
+			t.Fatalf("after the file is free: %v at %d, %v", got, at, err)
+		}
+		now = now.Add(time.Second)
+		os.Chtimes(r.Path, now, now)
+	}
+	r.readFile = busy
+	for range constableTries - 1 {
+		r.Read(now)
+	}
+	if got, _, err := r.Read(now); err == nil || got != nil {
+		t.Fatalf("failure %d in a row: %v, %v; want the error", constableTries, got, err)
 	}
 }
 

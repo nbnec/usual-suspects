@@ -13,6 +13,7 @@ import (
 const (
 	constableTop   = 20
 	constableStale = 10 * time.Second
+	constableTries = 3 // failed reads in a row before one is reported
 )
 
 // ConstableReader reads constable.exe's constable.json. The file holds only the last
@@ -20,14 +21,18 @@ const (
 type ConstableReader struct {
 	Path string
 
-	mtime  time.Time
-	cached []NetProg
-	at     int64
-	parses int
+	readFile func(string) ([]byte, error) // nil: os.ReadFile; tests fake it
+	mtime    time.Time
+	cached   []NetProg
+	at       int64
+	parses   int
+	fails    int // failed reads in a row
 }
 
 // Read stats the file every call and re-parses only when its mtime changed.
-// A missing or stale (> 10 s) file yields nothing and no error.
+// A missing or stale (> 10 s) file yields nothing and no error. constable replaces the file every 2 s, and a read that
+// meets the replacement fails ("being used by another process"): the last result stands and the next call tries again,
+// so nothing waits here. Only constableTries failures in a row are an error.
 func (n *ConstableReader) Read(now time.Time) ([]NetProg, int64, error) {
 	fi, err := os.Stat(n.Path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -40,13 +45,20 @@ func (n *ConstableReader) Read(now time.Time) ([]NetProg, int64, error) {
 		return nil, 0, nil
 	}
 	if !fi.ModTime().Equal(n.mtime) {
-		n.mtime = fi.ModTime()
-		n.cached, n.at = nil, 0 // a bad file must not leave the previous result behind
-		n.parses++
-		b, err := os.ReadFile(n.Path)
+		read := n.readFile
+		if read == nil {
+			read = os.ReadFile
+		}
+		b, err := read(n.Path)
 		if err != nil {
+			if n.fails++; n.fails < constableTries {
+				return n.cached, n.at, nil
+			}
 			return nil, 0, err
 		}
+		n.mtime, n.fails = fi.ModTime(), 0
+		n.cached, n.at = nil, 0 // a bad file must not leave the previous result behind
+		n.parses++
 		var pk struct {
 			T float64               `json:"t"`
 			P map[string][4]float64 `json:"p"`
