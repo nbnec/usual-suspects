@@ -286,7 +286,7 @@ func TestDataLinesViolet(t *testing.T) {
 	}
 	for _, pc := range append(slices.Clone(trafficPairs), mediaPairs...) {
 		for _, se := range pc.series {
-			check("Network "+pc.title, se.label, se.col)
+			check("Network "+pc.title, se.label, se.col())
 		}
 	}
 	if n < 60 {

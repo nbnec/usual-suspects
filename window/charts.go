@@ -16,7 +16,8 @@ import (
 	"usualsuspects/ui/theme"
 )
 
-// darkTok is the window's only theme; ColourFor has no ui to reach u.tok through.
+// darkTok is the palette in use, for code with no ui to reach u.tok through (ColourFor): the dark one, or a contrast
+// theme's while High Contrast is on (setTheme). The UI goroutine reads and writes it.
 var darkTok = theme.Dark()
 
 func withAlpha(c color.NRGBA, a uint8) color.NRGBA { c.A = a; return c }

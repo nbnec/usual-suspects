@@ -2,16 +2,20 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"usualsuspects/ui/theme"
 )
 
 var (
 	pDwmSetWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	pGetSystemPowerStatus  = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemPowerStatus")
 	pSystemParametersInfo  = user32.NewProc("SystemParametersInfoW")
+	pGetSysColor           = user32.NewProc("GetSysColor")
 )
 
 // applyBackdrop sets the window's system backdrop: Acrylic (DWMSBT_TRANSIENTWINDOW) or none, with the redirection
@@ -61,11 +65,25 @@ var systemWantsSolid = func() bool {
 	if r, _, _ := pGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&ps))); r != 0 && ps.systemStatus&1 != 0 {
 		return true // Battery Saver
 	}
+	return contrastTheme() != nil
+}
+
+// contrastTheme is the system's window, text and highlight colours while High Contrast is on, else nil. A var so tests
+// fake it.
+var contrastTheme = func() *theme.SysColours {
 	const spiGetHighContrast, hcfHighContrastOn = 0x0042, 1
 	hc := highContrast{}
 	hc.size = uint32(unsafe.Sizeof(hc))
 	r, _, _ := pSystemParametersInfo.Call(spiGetHighContrast, uintptr(hc.size), uintptr(unsafe.Pointer(&hc)), 0)
-	return r != 0 && hc.flags&hcfHighContrastOn != 0
+	if r == 0 || hc.flags&hcfHighContrastOn == 0 {
+		return nil
+	}
+	sys := func(i uintptr) color.NRGBA { // a COLORREF, 0x00BBGGRR
+		c, _, _ := pGetSysColor.Call(i)
+		return color.NRGBA{R: uint8(c), G: uint8(c >> 8), B: uint8(c >> 16), A: 255}
+	}
+	const colorWindow, colorWindowText, colorHighlight = 5, 8, 13
+	return &theme.SysColours{Window: sys(colorWindow), Text: sys(colorWindowText), Highlight: sys(colorHighlight)}
 }
 
 // highContrast is HIGHCONTRASTW.

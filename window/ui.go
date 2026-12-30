@@ -30,7 +30,17 @@ import (
 
 type series struct {
 	label, src string // src: "nic" or a group name
-	col        color.NRGBA
+	hue        int    // its index in the palette's Series, or hueOverlay
+}
+
+const hueOverlay = -1
+
+// col is the series' colour in the palette in use.
+func (s series) col() color.NRGBA {
+	if s.hue == hueOverlay {
+		return darkTok.Overlay
+	}
+	return darkTok.Series[s.hue]
 }
 
 type pairChart struct {
@@ -40,14 +50,14 @@ type pairChart struct {
 
 // trafficPairs are the Network tab's default view; mediaPairs the optional Media pipeline view (pipeline_dir set).
 var trafficPairs = []pairChart{
-	{"All traffic and Tailscale", []series{{"All traffic", "nic", darkTok.Overlay}, {"Tailscale tunnel", "Tailscale tunnel", darkTok.Series[5]}}},
-	{"Firefox", []series{{"Firefox", "Firefox", darkTok.Series[3]}}},
-	{other, []series{{other, other, darkTok.Series[1]}}},
+	{"All traffic and Tailscale", []series{{"All traffic", "nic", hueOverlay}, {"Tailscale tunnel", "Tailscale tunnel", 5}}},
+	{"Firefox", []series{{"Firefox", "Firefox", 3}}},
+	{other, []series{{other, other, 1}}},
 }
 
 var mediaPairs = []pairChart{
-	{"Downloads and uploads", []series{{"Media upload", "Media upload (rclone, rsync)", darkTok.Series[2]}}}, // an add-on may add its series first
-	{"Jellyfin", []series{{"MPV Shim", "Jellyfin MPV Shim", darkTok.Series[3]}, {"server (local)", "Jellyfin server (local)", darkTok.Series[4]}}},
+	{"Downloads and uploads", []series{{"Media upload", "Media upload (rclone, rsync)", 2}}}, // an add-on may add its series first
+	{"Jellyfin", []series{{"MPV Shim", "Jellyfin MPV Shim", 3}, {"server (local)", "Jellyfin server (local)", 4}}},
 }
 
 // ---------- text helpers ----------
@@ -173,8 +183,9 @@ var polyline = chart.Polyline
 
 type ui struct {
 	th           *material.Theme
-	mth          *material.Theme // Interface (controls, menus, Settings, dialogs): th's palette; th's shaper when its face is the body's, else its own; TextSize from menu_size (menuTheme)
-	tok          theme.Tokens    // design tokens for new surfaces; existing views keep the c* colours
+	mth          *material.Theme   // Interface (controls, menus, Settings, dialogs): th's palette; th's shaper when its face is the body's, else its own; TextSize from menu_size (menuTheme)
+	hc           *theme.SysColours // the contrast theme drawn in, nil for the dark palette (setTheme)
+	tok          theme.Tokens      // design tokens for new surfaces; existing views keep the c* colours
 	st           *store
 	windowSec    float64
 	scrollG      atomic.Pointer[scrollGeom] // the drawn chart's slot and pixel for the redraw loop; nil: smooth scrolling off
@@ -445,7 +456,7 @@ func (u *ui) pair(gtx layout.Context, pc pairChart, v view) layout.Dimensions {
 				sp = append(sp, span{"◆ " + s.label + " no data (collector not running)     ", u.tok.Crit})
 				continue
 			}
-			sp = append(sp, span{"■ ", s.col}, span{fmt.Sprintf("%s  ↑ %.1f  ↓ %.1f     ", s.label, nz(ds[i].lastA)/1e6, nz(ds[i].lastB)/1e6), u.overGlass(s.col)})
+			sp = append(sp, span{"■ ", s.col()}, span{fmt.Sprintf("%s  ↑ %.1f  ↓ %.1f     ", s.label, nz(ds[i].lastA)/1e6, nz(ds[i].lastB)/1e6), u.overGlass(s.col())})
 		}
 		if pc.title == other && live {
 			if t := u.topOther(); t != "" {
@@ -480,7 +491,7 @@ func (u *ui) pair(gtx layout.Context, pc pairChart, v view) layout.Dimensions {
 		y0 := ymap(0)
 		cr := u.plotClip(ops, r)
 		for i, d := range ds {
-			col := pc.series[i].col
+			col := pc.series[i].col()
 			xs := make([]float32, len(d.xs))
 			yu := make([]float32, len(d.xs))
 			yd := make([]float32, len(d.xs))

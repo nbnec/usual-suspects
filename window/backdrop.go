@@ -22,6 +22,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
+	"gioui.org/widget/material"
 
 	"usualsuspects/ui/chart"
 	"usualsuspects/ui/theme"
@@ -88,12 +89,13 @@ const (
 var goBackdrop = func(f func()) { go f() }
 
 type backdropState struct {
-	hwnd     uintptr      // the window the last request went to
-	want     bool         // that request asked for Acrylic
-	seq      atomic.Int64 // the newest request; an older one finishing late changes nothing
-	okSeq    atomic.Int64 // the request whose Acrylic the system accepted; Acrylic shows only while it is the newest (seq)
-	sysSolid atomic.Bool  // systemWantsSolid's last answer (pollBackdrop)
-	mu       sync.Mutex   // one DWM request at a time, in request order
+	hwnd     uintptr                          // the window the last request went to
+	want     bool                             // that request asked for Acrylic
+	seq      atomic.Int64                     // the newest request; an older one finishing late changes nothing
+	okSeq    atomic.Int64                     // the request whose Acrylic the system accepted; Acrylic shows only while it is the newest (seq)
+	sysSolid atomic.Bool                      // systemWantsSolid's last answer (pollBackdrop)
+	hc       atomic.Pointer[theme.SysColours] // the contrast theme's colours, nil with High Contrast off (pollBackdrop)
+	mu       sync.Mutex                       // one DWM request at a time, in request order
 }
 
 // syncBackdrop asks the window for the backdrop the setting and the system want, once per change (a refusal is not
@@ -362,10 +364,36 @@ func (u *ui) swatchWidth(gtx layout.Context) int {
 	return gtx.Dp(8) + 2*max(gtx.Dp(1), 1) + gtx.Dp(4)
 }
 
-// pollBackdrop reads systemWantsSolid and asks for a frame only when its answer changed.
+// setTheme draws in the contrast theme's colours while High Contrast is on, else in the dark palette. At the top of a
+// layout, so a frame is all in one; what keeps a colour past a frame (the built stacks, overGlass's verdicts) goes.
+func (u *ui) setTheme() {
+	hc := u.bd.hc.Load()
+	if hc == u.hc {
+		return
+	}
+	u.hc, darkTok = hc, theme.Dark()
+	if hc != nil {
+		darkTok = theme.HighContrast(*hc)
+	}
+	u.tok, u.text3 = darkTok, darkTok.Text3
+	for _, th := range []*material.Theme{u.th, u.mth} {
+		th.Palette.Fg, th.Palette.Bg, th.Palette.ContrastBg = darkTok.Text1, darkTok.Bg, darkTok.Violet
+	}
+	clear(u.glassOK)
+	for _, h := range u.hosts {
+		clear(h.tab.stacks)
+	}
+}
+
+// pollBackdrop reads systemWantsSolid and the contrast theme, and asks for a frame only when an answer changed.
 func (u *ui) pollBackdrop() {
-	v := systemWantsSolid()
-	if u.bd.sysSolid.Swap(v) != v && u.invalidate != nil {
+	v, hc := systemWantsSolid(), contrastTheme()
+	changed := u.bd.sysSolid.Swap(v) != v
+	if old := u.bd.hc.Load(); (old == nil) != (hc == nil) || hc != nil && *old != *hc {
+		u.bd.hc.Store(hc)
+		changed = true
+	}
+	if changed && u.invalidate != nil {
 		u.invalidate()
 	}
 }

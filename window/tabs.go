@@ -68,6 +68,7 @@ func (u *ui) layout(gtx layout.Context) layout.Dimensions {
 	u.publishMem()
 	u.overlayKeys(gtx) // first: an open modal's keys never reach the views
 	u.syncBackdrop()
+	u.setTheme()
 	u.frameGlass()
 	paint.Fill(gtx.Ops, u.frameFill()) // the Backing over Acrylic: the bars, status strip and gutters show it
 	for i := range u.tabBtn {
