@@ -318,6 +318,9 @@ try {
     $startup = '^(TestStartupCPUSeconds|TestSelfUsageCountsSpinningThreads)$'
     $dayTest = Join-Path $tmp 'daybook.test.exe'
     Invoke-Native 'go test -c (daybook)' go @('-C', (Join-Path $a 'src\daybook'), 'test', '-c', '-o', $dayTest, '.')
+    # Defender scans the files the builds just wrote for up to a minute; the startup test failed 3 of 3 right after them.
+    'waiting 60 s for the virus scan of the fresh builds ...'
+    Start-Sleep 60
     Push-Location (Join-Path $a 'src\daybook')
     try { Invoke-NativeRetry 'daybook timing tests' $dayTest @('-test.count=1', '-test.v', '-test.run', $startup) }
     finally { Pop-Location }
