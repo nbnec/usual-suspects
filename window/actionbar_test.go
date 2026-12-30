@@ -177,6 +177,10 @@ func TestPointerTextRows(t *testing.T) {
 	if n := strings.Count(s3.pointerText(tabLocal), "% of one core"); n != 5 {
 		t.Fatalf("a focus matching 8 rows lists %d", n)
 	}
+	s3.sticky = unlistedPre + s3.shown.Frames[0].Procs[0].Group // a group's unlisted processes: its listed ones are the rows
+	if g := s3.pointerText(tabLocal); strings.Count(g, "% of one core") != 5 || !strings.Contains(g, "(not listed)") || strings.Contains(g, unlistedPre) {
+		t.Fatalf("unlisted focus:\n%s", g)
+	}
 	_, s2, _ := selectSpan(t, func(f *serverFrame, i int) { f.Procs, f.Other = nil, serverProcOther{} })
 	if g := s2.pointerText(tabLocal); !strings.Contains(g, "no per-process rows") || strings.Contains(g, "% of one core") {
 		t.Fatalf("unscanned span:\n%s", g)

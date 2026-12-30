@@ -937,8 +937,8 @@ func TestZoomHeapBudget(t *testing.T) {
 	z.view()
 	held := heap() - base
 	t.Logf("%d frames hold %.1f MiB", n, held)
-	if held > 70 {
-		t.Errorf("zoom frames %.1f MiB, budget 70 MiB", held)
+	if held > 75 { // 68.5 before the unlisted-CPU series, 73 with it
+		t.Errorf("zoom frames %.1f MiB, budget 75 MiB", held)
 	}
 	drawFrames(u, 2)
 	if len(s.data.Ts) != n {

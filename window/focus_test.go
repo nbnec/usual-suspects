@@ -28,6 +28,10 @@ func TestFocusMatch(t *testing.T) {
 		{"Firefox", "app/firefox", kindNet, focusCg, true},
 		{"winsvc/x", "y/y.exe", kindCg, focusProc, false},
 		{"x/y", "winsvc/x", kindProc, focusCg, true},
+		{"unlisted/node", "app/node", kindProc, focusCg, true},
+		{"unlisted/node", "app/x", kindProc, focusCg, false},
+		{"app/node", "unlisted/node", kindCg, focusProc, true},
+		{"node/node.exe", "unlisted/node", kindProc, focusProc, false},
 		{"a/b", "c/d", kindProc, focusProc, false},
 		{"nginx/worker", "nginx/nginx", kindProc, focusProc, false}, // process to process: no group rule
 		{"nginx/nginx", "nginx/worker", kindProc, focusProc, false},

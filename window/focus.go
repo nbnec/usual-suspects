@@ -94,6 +94,12 @@ func focusMatch(layer, focus string, kind seriesKind, src focusKind) bool {
 	}
 	g, n := cutKind(focus)
 	lg, ln := cutKind(layer)
+	if g+"/" == unlistedPre {
+		g = n // a group's unlisted processes: the layer stands for the group
+	}
+	if lg+"/" == unlistedPre {
+		lg = ln
+	}
 	switch {
 	case kind == kindCg && src == focusProc && g != "" && ln == g, kind == kindProc && src == focusCg && lg != "" && lg == n:
 		return true

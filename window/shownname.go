@@ -26,11 +26,14 @@ const (
 type nameSrc struct{ names, svc map[string]string }
 
 func synthetic(key string) bool {
-	return key == "other" || key == "exited" || strings.HasPrefix(key, "unattributed/")
+	return key == "other" || key == "exited" || strings.HasPrefix(key, "unattributed/") || strings.HasPrefix(key, unlistedPre)
 }
 
 // techOf is the string drawn today.
 func techOf(key string, kind nameKind) string {
+	if g, ok := strings.CutPrefix(key, unlistedPre); ok {
+		return g + " (not listed)"
+	}
 	if kind == nameGroup {
 		_, n := cutKind(key)
 		return n

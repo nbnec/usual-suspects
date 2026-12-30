@@ -205,7 +205,9 @@ func frameSeries(f *serverFrame, procs bool, put func(string, float64)) {
 	put("host.psi.mem.full", h.PSI.MemFull)
 	put("host.psi.io.some", h.PSI.IOSome)
 	put("host.psi.io.full", h.PSI.IOFull)
-	put("host.root.free", float64(h.RootFree))
+	if h.RootTotal != 0 { // 0: not read, which is not the same as full
+		put("host.root.free", float64(h.RootFree))
+	}
 	for _, c := range f.Cgroups {
 		p := "cg." + c.Kind + "/" + c.Name + "."
 		put(p+"cpu", c.CPU)
@@ -554,6 +556,7 @@ type dataBuilder struct {
 	framing bool                      // inside addFrame while rolling
 	merge   bool                      // the frame being added merges into the last point
 	topIdx  map[string]map[string]int // resource -> name -> index in the open point's Top
+	split   []splitCol                // the unlisted-CPU series (unlisted.go), for weighSplit
 	rates   []*seriesCol              // the rate series' columns (rateProcSeries), for backdate
 	scanT   int64                     // the newest Self.ScanT seen: a frame whose ScanT passes it brings a fresh scan
 }
@@ -582,6 +585,9 @@ func (b *dataBuilder) put(name string, lo, hi, mean float64) {
 		b.d.Series[name] = c
 		if rateProcSeries(name) {
 			b.rates = append(b.rates, c)
+		}
+		if strings.HasPrefix(name, "proc."+unlistedPre) {
+			b.split = append(b.split, splitCol{name, c})
 		}
 	}
 	if len(c.Mean) > i {
@@ -699,6 +705,9 @@ func (b *dataBuilder) addBucket(bk *serverBucket) {
 			}
 		}
 	}
+	if b.keep("proc." + unlistedPre) {
+		unlistedBucket(bk, func(name string, x float64) { b.put(name, x, x, x) })
+	}
 	b.pad()
 	for _, s := range bk.Sessions {
 		b.session(s, bk.T+bk.Step)
@@ -784,6 +793,12 @@ func (b *dataBuilder) addFrame(f *serverFrame) {
 				}
 			}
 		}
+		if b.keep("proc." + unlistedPre) {
+			unlistedSeries(f, func(name string, x float64) { b.put(name, x, x, x) })
+		}
+	}
+	if b.framing {
+		b.weighSplit()
 	}
 	sc := 0.0
 	if b.merge {
@@ -961,7 +976,8 @@ type Layer struct {
 }
 
 // StackTopN splits the family resource ("cg.cpu", "cg.mem_anon", "proc.cpu") into the n largest names by total over time and one dim violet
-// "other" layer holding the rest; for "proc.cpu" that includes the processes below daybook's top N (host.procs.other.cpu).
+// "other" layer holding the rest; for "proc.cpu" that includes the processes below daybook's top N (host.procs.other.cpu),
+// less those named by their group (unlisted.go).
 func StackTopN(d *serverData, resource string, n int) (layers []Layer, other Layer) {
 	pre, suf := familyParts(resource)
 	read := resource == "proc.io_read" // not stored: named by .io_write, computed by col
@@ -995,7 +1011,17 @@ func StackTopN(d *serverData, resource string, n int) (layers []Layer, other Lay
 	other = Layer{Name: "other", Colour: darkTok.Other, Mean: make([]float64, len(d.Ts))}
 	if c := d.Series[scanSeries]; c != nil && resource == "proc.cpu" {
 		for i, v := range c.Mean {
-			other.Mean[i] += nz(v)
+			other.Mean[i] = nz(v)
+		}
+		for _, r := range all { // named by group: these are a part of that rest
+			if strings.HasPrefix(r.name, unlistedPre) {
+				for i, v := range r.mean {
+					other.Mean[i] -= v
+				}
+			}
+		}
+		for i, v := range other.Mean {
+			other.Mean[i] = max(v, 0)
 		}
 	}
 	var names []string

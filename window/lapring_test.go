@@ -97,14 +97,15 @@ func ringHeap(t testing.TB, c *ServerClient, groups int) (mib float64, frameJSON
 	return float64(int64(z.HeapAlloc)-int64(a.HeapAlloc)) / (1 << 20), frameJSON
 }
 
-// The local client's hour of realistic frames stays within 70 MiB of live heap. The budget was raised
+// The local client's hour of realistic frames stays within 72 MiB of live heap. The budget was raised
 // from 60: 51.05 MiB measured before plus about 13.7 MiB for the fixture's 100 lapRows a frame (100 x 40 B x 3600).
+// Then from 70: one unlisted-CPU value a program group (60 x 8 B x 3600 = 1.65 MiB).
 func TestLocalRingHeapBudget(t *testing.T) {
 	for _, groups := range []int{60, 80} {
 		got, size := ringHeap(t, newLocalClientAt("unused"), groups)
 		t.Logf("%d groups: frame JSON %d B; %d local frames hold %.1f MiB", groups, size, serverRingMax, got)
-		if groups == 60 && got > 70 {
-			t.Errorf("local ring %.1f MiB, budget 70 MiB", got)
+		if groups == 60 && got > 72 {
+			t.Errorf("local ring %.1f MiB, budget 72 MiB", got)
 		}
 	}
 }

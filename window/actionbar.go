@@ -178,6 +178,10 @@ func (s *srvTab) pointerText(host string) string {
 		view = viewNames[s.lview]
 	}
 	p := pointerInput{Host: host, From: s.selA, To: s.selB, Loc: time.Local, Chart: view, Focus: s.sticky}
+	group, split := strings.CutPrefix(s.sticky, unlistedPre) // "node (not listed)": its rows are the group's listed processes
+	if split {
+		p.Focus = techOf(s.sticky, nameProc)
+	}
 	rows, cov := spanRows(s.shown.Frames, s.shown.Names, s.selA, s.selB)
 	last := int64(math.MinInt64)
 	for i := range s.shown.Frames {
@@ -195,7 +199,7 @@ func (s *srvTab) pointerText(host string) string {
 			if r.Group != "" {
 				name = r.Group + "/" + name
 			}
-			if s.stickyKind.entity() && !focusMatch(name, s.sticky, kindProc, s.stickyKind) { // a series or core focus names no process
+			if split && r.Group != group || !split && s.stickyKind.entity() && !focusMatch(name, s.sticky, kindProc, s.stickyKind) { // a series or core focus names no process
 				continue
 			}
 			if p.Rows = append(p.Rows, pointerRow{name, r.PID, r.Start, r.CPU}); len(p.Rows) == pointerTop {

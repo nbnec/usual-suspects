@@ -1838,7 +1838,7 @@ func (u *ui) stackChartRes(gtx layout.Context, idx int, title string, st *stackR
 	// The bottom layer (the focused one, else the largest) gets its per-column max as an outline: means hide a 1-s spike.
 	var peak []chart.Column
 	var peakCol color.NRGBA
-	if !asLines && family != "" && len(order) > 0 && st.layers[order[0]].Name != "other" {
+	if !asLines && family != "" && len(order) > 0 && st.layers[order[0]].Name != "other" && !strings.HasPrefix(st.layers[order[0]].Name, unlistedPre) {
 		pre, suf := familyParts(family)
 		peak, peakCol = s.env(pre+st.layers[order[0]].Name+suf), st.layers[order[0]].Colour
 	}

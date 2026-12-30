@@ -462,6 +462,18 @@ func TestFrameSeriesMatchesRollup(t *testing.T) {
 	}
 }
 
+// Free space that was not read is not "0 bytes free"; a full disk is.
+func TestRootFreeUnknownWritesNoPoint(t *testing.T) {
+	for _, total := range []uint64{0, 100} {
+		f, got := serverFrame{}, false
+		f.Host.RootTotal = total
+		frameSeries(&f, true, func(n string, _ float64) { got = got || n == "host.root.free" })
+		if got != (total != 0) {
+			t.Errorf("total %d: point %v", total, got)
+		}
+	}
+}
+
 // TestWinMirrorFieldForField: the golden Windows frame's win and process GPU detail survive the window's mirror types
 // unchanged, so no field or JSON tag is missing.
 func TestWinMirrorFieldForField(t *testing.T) {

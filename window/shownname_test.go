@@ -29,7 +29,7 @@ func TestShownNameTechnicalUnchanged(t *testing.T) {
 		kind nameKind
 		want string
 	}{
-		{"x/x.exe", nameProc, "x/x.exe"}, {"app/x", nameGroup, "x"}, {"x", nameNet, "x"},
+		{"x/x.exe", nameProc, "x/x.exe"}, {"app/x", nameGroup, "x"}, {"x", nameNet, "x"}, {"unlisted/node", nameProc, "node (not listed)"},
 	} {
 		for _, p := range []namePlace{placeLegend, placeFull} {
 			if got := shownName("technical", c.key, c.kind, src, p); got != c.want {
@@ -41,7 +41,7 @@ func TestShownNameTechnicalUnchanged(t *testing.T) {
 
 func TestShownNameSynthetic(t *testing.T) {
 	src := nameSrc{names: map[string]string{"other/other": "Z", "unattributed/x": "Z"}, svc: lap}
-	for _, k := range []string{"other", "exited", "unattributed/x"} {
+	for _, k := range []string{"other", "exited", "unattributed/x", "unlisted/x"} {
 		for _, kind := range []nameKind{nameProc, nameGroup, nameNet} {
 			for _, m := range []string{"friendly", "technical", "both", ""} {
 				for _, p := range []namePlace{placeLegend, placeFull} {

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// lapPre is a frame's pre-extracted content: the frameSeries values (plus the net.<name>.total points), first value per
+// lapPre is a frame's pre-extracted content: the frameSeries values (plus the net.<name>.total and proc.unlisted/<group>.cpu points), first value per
 // name as the builder keeps it. Bit id of set marks a value for ServerView.Names[id]; vals hold them by ascending id (a
 // bitmap over the name table is ~200 B where a list of ids was 4 KB).
 type lapPre struct {
@@ -91,6 +91,7 @@ func (c *lapCompactor) compact(f serverFrame) serverFrame {
 			put("net."+n.Name+".total", n.Up+n.Down)
 		}
 	}
+	unlistedSeries(&f, put)
 	p := &lapPre{set: slices.Clone(c.setW[:words]), vals: make([]float64, 0, n), top: frameTop(&f)}
 	clear(c.setW)
 	for i, w := range p.set {
