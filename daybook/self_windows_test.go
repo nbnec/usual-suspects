@@ -4,6 +4,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // selfUsage is selfRead without low (the Linux deps' shape); production uses selfUsageNoting.
@@ -29,12 +31,26 @@ func TestSelfUsageAndIntervalsWindows(t *testing.T) {
 	}
 }
 
-// Uncapped, 8 spinning goroutines for 1 s read as 8 core-seconds, within 10 %.
+// processSeconds is the process's CPU time as Windows counts it (kernel + user). Uncapped it is exact enough to judge
+// selfRead by; under the Job Object cap it reads low, which is why production uses cycles.
+func processSeconds(t *testing.T) float64 {
+	var cr, ex, k, u windows.Filetime
+	if err := windows.GetProcessTimes(windows.CurrentProcess(), &cr, &ex, &k, &u); err != nil {
+		t.Fatal(err)
+	}
+	ft := func(f windows.Filetime) float64 { return float64(uint64(f.HighDateTime)<<32 | uint64(f.LowDateTime)) }
+	return (ft(k) + ft(u)) / 1e7
+}
+
+// Uncapped, 8 spinning goroutines for 1 s read as the CPU time Windows counts for the process over the same second,
+// within 10 %, and never more than 8 core-seconds. Judging against Windows rather than an ideal 8.0 keeps other work on the
+// machine out of it: threads that are not scheduled lower both readings alike.
 func TestSelfUsageCountsSpinningThreads(t *testing.T) {
 	t0, _, _, ok := selfUsage()
 	if !ok {
 		t.Fatal("selfUsage failed")
 	}
+	p0 := processSeconds(t)
 	start := time.Now()
 	end := start.Add(time.Second)
 	var wg sync.WaitGroup
@@ -47,10 +63,13 @@ func TestSelfUsageCountsSpinningThreads(t *testing.T) {
 	wg.Wait()
 	wall := time.Since(start).Seconds()
 	t1, _, _, _ := selfUsage()
-	got, want := float64(t1-t0)/100, 8*wall
-	t.Logf("%.3f CPU-s for 8 threads x %.3f s", got, wall)
-	if got < 0.9*want || got > 1.1*want {
-		t.Fatalf("%.3f CPU-s, want %.3f +- 10 %%", got, want)
+	got, want := float64(t1-t0)/100, processSeconds(t)-p0
+	t.Logf("%.3f CPU-s for 8 threads x %.3f s; Windows counts %.3f", got, wall, want)
+	if want < 1 {
+		t.Fatalf("Windows counts %.3f CPU-s: the threads hardly ran, nothing to compare", want)
+	}
+	if got < 0.9*want || got > 1.1*want || got > 1.1*8*wall {
+		t.Fatalf("%.3f CPU-s, want %.3f +- 10 %% (and at most %.3f)", got, want, 1.1*8*wall)
 	}
 }
 
