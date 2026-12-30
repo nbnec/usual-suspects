@@ -17,6 +17,7 @@ import (
 
 	"daybook/capctl"
 	"daybook/flight"
+	"daybook/logline"
 	"daybook/mask"
 	"daybook/sample"
 	"daybook/store"
@@ -68,6 +69,7 @@ func serve(parent context.Context, cfg Config) int {
 	} else if lf != nil {
 		defer lf.Close()
 	}
+	defer logline.Flush(2 * time.Second) // before the log closes
 	var err error
 	// Extra masking rules: add-only, installed once before Run and any sampler (mask.SetExtra is not safe later).
 	rules, merr := mask.LoadExtra(absPath(cfg.MaskExtraFile))
@@ -216,7 +218,7 @@ func newOut(st *store.Store, rec *flight.Recorder, publish func(sample.Frame, []
 		st.Append(f)
 		rec.Add(f, full)
 		if path, err := rec.Check(f); err != nil {
-			fmt.Fprintln(os.Stderr, "daybook: flight:", err)
+			logline.Print("daybook: flight: " + err.Error())
 		} else if path != "" {
 			saved = filepath.Base(path)
 		}

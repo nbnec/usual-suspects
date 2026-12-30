@@ -18,8 +18,6 @@ import (
 	"daybook/stream"
 )
 
-const constableMaxAge = 10 // seconds: constable's own t older than this is a stalled ETW ticker, not live data
-
 // limitsIsProbeError: the limits string reports a failed job, working-set floor or lock quota.
 func limitsIsProbeError(limits string) bool {
 	return strings.HasPrefix(limits, "limits: failed") || strings.Contains(limits, "ws min failed") || strings.Contains(limits, "mem lock failed")
@@ -65,14 +63,7 @@ func prodDeps(cfg Config) deps {
 	}
 	feed := &sample.GroupFeed{Shared: sh}
 	nr := &sample.ConstableReader{Path: cfg.ConstableFile}
-	wf := &sample.WinFiller{Shared: sh, Net: func() ([]sample.NetProg, int64, error) {
-		now := time.Now()
-		progs, at, err := nr.Read(now)
-		if err == nil && now.Unix()-at > constableMaxAge {
-			return nil, 0, nil
-		}
-		return progs, at, err
-	}}
+	wf := &sample.WinFiller{Shared: sh, Net: nr.Read}
 	dm := sample.NewDiskMap()
 	ds := &sample.DriveSampler{Map: dm}
 	ks := sample.NewKnownSizes(dm)
@@ -103,6 +94,8 @@ func prodDeps(cfg Config) deps {
 			sat.ResetRates()
 			ts.ResetRates()
 			ads.ResetRates()
+			wf.Resume()
+			ds.Resume()
 			nv.Resume()
 		},
 		eventKinds:  map[string]bool{"task": true},

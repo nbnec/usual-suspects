@@ -31,6 +31,8 @@ type bgSlot[T any] struct {
 	running bool
 	at      time.Time // last start
 	ended   time.Time // last completion
+	from    time.Time // start of the run that produced v
+	resumed time.Time // last wake from a sleep: time asleep is not time stuck
 	v       T
 }
 
@@ -46,7 +48,7 @@ func (s *bgSlot[T]) kick(every time.Duration, fn func() T) {
 	go func() {
 		v := fn()
 		s.mu.Lock()
-		s.v, s.running, s.ended = v, false, time.Now()
+		s.v, s.running, s.ended, s.from = v, false, time.Now(), s.at
 		s.mu.Unlock()
 	}()
 }
@@ -69,6 +71,34 @@ func (s *bgSlot[T]) latestAt() (T, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.v, s.ended
+}
+
+// fresh is the last result while the run that produced it started at most max ago. The start counts, not the end: a read
+// that waited through a stall or a sleep says how things were before it.
+func (s *bgSlot[T]) fresh(max time.Duration) (v T, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ended.IsZero() || time.Since(s.from) > max {
+		return v, false
+	}
+	return s.v, true
+}
+
+// stuck is the start of a run in progress for longer than limit, not counting a sleep.
+func (s *bgSlot[T]) stuck(limit time.Duration) (since time.Time, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	from := s.at
+	if s.resumed.After(from) {
+		from = s.resumed
+	}
+	return s.at, s.running && time.Since(from) > limit
+}
+
+func (s *bgSlot[T]) resume() {
+	s.mu.Lock()
+	s.resumed = time.Now()
+	s.mu.Unlock()
 }
 
 type knownResult struct {

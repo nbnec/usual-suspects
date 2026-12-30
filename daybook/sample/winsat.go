@@ -325,13 +325,30 @@ func thermalZones(d pdhData) []ThermalZone {
 }
 
 // WinFiller is the Win-assembly deps.extra filler: run queue and per-CPU load from WinShared, network per program
-// from Net. It leaves frames without Win (Linux) alone. Tick goroutine only.
+// from Net. It leaves frames without Win (Linux) alone. Tick goroutine only; Net runs in its own slot, because the file
+// it reads can wait many seconds on a busy disk.
 type WinFiller struct {
-	Shared *WinShared
-	Net    func() ([]NetProg, int64, error) // nil: no network data
-	netErr string
-	pfErr  string
+	Shared   *WinShared
+	Net      func(now time.Time) ([]NetProg, int64, error) // nil: no network data
+	NetEvery time.Duration                                 // 0: constableEvery
+	net      bgSlot[netRead]
+	netErr   string
+	pfErr    string
 }
+
+type netRead struct {
+	progs []NetProg
+	at    int64
+	err   error
+}
+
+const (
+	constableEvery  = 500 * time.Millisecond // under a tick, so timer jitter never skips one
+	constableMaxAge = 10 * time.Second       // constable's own t older than this is a stalled ETW ticker, not live data
+)
+
+// Resume tells the filler that the machine woke from a sleep.
+func (wf *WinFiller) Resume() { wf.net.resume() }
 
 func (wf *WinFiller) Extra(_ time.Time, f *Frame) {
 	w := f.Win
@@ -354,12 +371,19 @@ func (wf *WinFiller) Extra(_ time.Time, f *Frame) {
 	if wf.Net == nil {
 		return
 	}
-	progs, at, err := wf.Net()
+	wf.net.kick(cmp.Or(wf.NetEvery, constableEvery), func() netRead {
+		progs, at, err := wf.Net(time.Now())
+		return netRead{progs, at, err}
+	})
 	msg := ""
-	if err != nil {
-		msg = "constable: " + err.Error()
-	} else {
-		w.Net, w.NetAt = progs, at
+	r, ok := wf.net.fresh(constableMaxAge)
+	if since, stuck := wf.net.stuck(constableMaxAge); stuck {
+		msg = fmt.Sprintf("constable: read stuck since %d", since.Unix())
+	} else if ok && r.err != nil {
+		msg = "constable: " + r.err.Error()
+	}
+	if ok && r.err == nil && f.T-r.at <= int64(constableMaxAge/time.Second) {
+		w.Net, w.NetAt = r.progs, r.at
 	}
 	if msg != "" && msg != wf.netErr { // once per distinct error
 		f.Events = append(f.Events, Event{T: f.T, Kind: "probe-error", Text: msg})

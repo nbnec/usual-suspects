@@ -476,6 +476,31 @@ func TestBgSlot(t *testing.T) {
 	}
 }
 
+// backdate moves the start of the slot's run in progress into the past.
+func backdate[T any](s *bgSlot[T], d time.Duration) {
+	s.mu.Lock()
+	s.at = s.at.Add(-d)
+	s.mu.Unlock()
+}
+
+// A result is as old as the start of its run.
+func TestSlotFreshCountsFromStart(t *testing.T) {
+	var s bgSlot[int]
+	if _, ok := s.fresh(time.Hour); ok {
+		t.Fatal("fresh before the first run ended")
+	}
+	gate := make(chan struct{})
+	s.kick(0, func() int { <-gate; time.Sleep(30 * time.Millisecond); return 7 })
+	close(gate)
+	waitIdle(&s)
+	if v, ok := s.fresh(time.Hour); !ok || v != 7 {
+		t.Fatalf("%d %v", v, ok)
+	}
+	if _, ok := s.fresh(20 * time.Millisecond); ok {
+		t.Fatal("a result just returned by a 30-ms run counts as under 20 ms old")
+	}
+}
+
 func TestUserTempsSkipLinks(t *testing.T) {
 	users := t.TempDir()
 	os.Mkdir(filepath.Join(users, "one"), 0o755)

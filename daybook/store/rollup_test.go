@@ -86,3 +86,17 @@ func TestQuantizeStagesCopies(t *testing.T) {
 		t.Fatalf("stages %v (input %v) wakeMs %v tailMs %v", s.Stages, in, *s.WakeMs, *s.TailMs)
 	}
 }
+
+// TestRootFreeUnknownWritesNoPoint: free space that was not read is not "0 bytes free"; a full disk is.
+func TestRootFreeUnknownWritesNoPoint(t *testing.T) {
+	for _, c := range []struct {
+		host sample.Host
+		want bool
+	}{{sample.Host{}, false}, {sample.Host{RootTotal: 100}, true}} {
+		a := newAcc(base, 1)
+		a.add(&sample.Frame{T: base, Host: c.host})
+		if _, ok := a.b.Series["host.root.free"]; ok != c.want {
+			t.Errorf("%+v: point %v, want %v", c.host, ok, c.want)
+		}
+	}
+}

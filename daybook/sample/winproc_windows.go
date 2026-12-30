@@ -54,10 +54,6 @@ func (h *WinHostSampler) Sample(now time.Time) (Host, uint64, error) {
 		return out, busy, err
 	}
 	out.Mem = Mem{Used: m.TotalPhys - m.AvailPhys, Available: m.AvailPhys}
-	// Root space is best effort, as on Linux.
-	if free, total, err := statFree(`C:\`); err == nil {
-		out.RootFree, out.RootTotal = free, total
-	}
 	return out, busy, nil
 }
 

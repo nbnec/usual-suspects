@@ -36,7 +36,7 @@ func (r *flagRig) base(i int) serverFrame {
 		conn := uint32(0x40)
 		f.Win = &serverWin{SatState: "ok", OnAC: true, CommitUsed: 50 << 30, CommitLimit: 100 << 30, Connectivity: &conn}
 	} else {
-		f.Host.RootFree = 100e9
+		f.Host.RootFree, f.Host.RootTotal = 100e9, 200e9
 	}
 	return f
 }
@@ -353,6 +353,49 @@ func TestFlagServerRoot(t *testing.T) {
 		f := findFlag(last, "root")
 		if (f == nil) != (c.want == flagNone) || (f != nil && (f.Level != c.want || f.Host != tabRemote)) {
 			t.Errorf("%d GB: %+v", c.free/1e9, last)
+		}
+	}
+}
+
+// Unknown free space neither raises a low-disk flag nor clears one within a minute.
+func TestDiskFlagCarriedThroughUnknown(t *testing.T) {
+	drive := func(free, total uint64) func(*serverFrame, int) {
+		return func(f *serverFrame, _ int) {
+			d := serverDrive{Root: `D:\`, Free: free, Total: total}
+			if total == 0 {
+				d.State = "pending"
+			}
+			f.Win.Drives = []serverDrive{d}
+		}
+	}
+	root := func(free, total uint64) func(*serverFrame, int) {
+		return func(f *serverFrame, _ int) { f.Host.RootFree, f.Host.RootTotal = free, total }
+	}
+	for _, c := range []struct {
+		id    string
+		local bool
+		mod   func(free, total uint64) func(*serverFrame, int)
+	}{{"disk.D", true, drive}, {"root", false, root}} {
+		r := newFlagRig(t, c.local)
+		if _, last := r.run(100, c.mod(0, 0)); findFlag(last, c.id) != nil {
+			t.Errorf("%s: raised on an unknown reading: %+v", c.id, last)
+		}
+		if _, last := r.run(100, c.mod(3e9, 100e9)); findFlag(last, c.id) == nil {
+			t.Fatalf("%s: not raised at 3 GB", c.id)
+		}
+		if _, last := r.run(flagCarry, c.mod(0, 0)); findFlag(last, c.id) == nil {
+			t.Errorf("%s: cleared within %d s of an unknown reading", c.id, flagCarry)
+		}
+		if _, last := r.run(1, c.mod(0, 0)); findFlag(last, c.id) != nil {
+			t.Errorf("%s: still up after %d s", c.id, flagCarry+1)
+		}
+		r.run(100, c.mod(3e9, 100e9))
+		now := r.frames[len(r.frames)-1].T
+		if again := r.e.settle(tabLocal, nil, now, r.s); findFlag(again, c.id) == nil {
+			t.Errorf("%s: a second look within the second, or a collector restart, cleared it", c.id)
+		}
+		if _, last := r.run(1, c.mod(90e9, 100e9)); findFlag(last, c.id) != nil {
+			t.Errorf("%s: a good reading did not clear it", c.id)
 		}
 	}
 }

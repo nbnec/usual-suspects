@@ -90,7 +90,9 @@ func (a *acc) add(f *sample.Frame) {
 	a.put("host.psi.mem.full", h.PSI.MemFull)
 	a.put("host.psi.io.some", h.PSI.IOSome)
 	a.put("host.psi.io.full", h.PSI.IOFull)
-	a.put("host.root.free", float64(h.RootFree))
+	if h.RootTotal != 0 { // 0: not read, which is not the same as full
+		a.put("host.root.free", float64(h.RootFree))
+	}
 
 	for _, c := range f.Cgroups {
 		p := "cg." + c.Kind + "/" + c.Name + "."

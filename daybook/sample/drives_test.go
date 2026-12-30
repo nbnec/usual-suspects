@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -336,6 +337,7 @@ func TestDriveSamplerStaleMap(t *testing.T) {
 	}
 	f := Frame{Win: &Win{}}
 	s.Extra(time.Now(), &f)
+	waitDrives(s)
 	if len(f.Win.Drives) != 2 || len(f.Events) != 0 {
 		t.Fatalf("fresh map: %+v %+v", f.Win.Drives, f.Events)
 	}
@@ -464,13 +466,17 @@ func TestDrivesSurviveVanishedDrive(t *testing.T) {
 	m.slot.at = time.Now() // not due: the map stays as seeded
 	m.slot.v = diskResult{drives: []fixedDrive{{`C:\`, "devC"}, {`E:\`, "devE"}}}
 	gone := true
-	s := &DriveSampler{Map: m, Free: func(path string) (uint64, uint64, error) {
+	s := &DriveSampler{Map: m, Every: -1, Free: func(path string) (uint64, uint64, error) {
 		if path == `devE\` && gone {
 			return 0, 0, errors.New("device not ready")
 		}
 		return 10, 20, nil
 	}}
-	f := Frame{T: 1, Win: &Win{}}
+	f := Frame{Win: &Win{}}
+	s.Extra(time.Now(), &f)
+	waitDrives(s)
+	s.Every = time.Hour // from here a read starts only where the test says
+	f = Frame{T: 1, Win: &Win{}}
 	s.Extra(time.Now(), &f)
 	want := []Drive{{Root: `C:\`, Free: 10, Total: 20}, {Root: `E:\`, State: "unavailable: device not ready"}}
 	if !slices.Equal(f.Win.Drives, want) {
@@ -479,12 +485,19 @@ func TestDrivesSurviveVanishedDrive(t *testing.T) {
 	if len(f.Events) != 1 || f.Events[0].Kind != "probe-error" || !strings.Contains(f.Events[0].Text, "device not ready") {
 		t.Fatalf("events %+v", f.Events)
 	}
+	if f.Host.RootFree != 10 || f.Host.RootTotal != 20 {
+		t.Fatalf("root space from drive C: %+v", f.Host)
+	}
 	f = Frame{T: 2, Win: &Win{}}
 	s.Extra(time.Now(), &f)
 	if len(f.Events) != 0 {
 		t.Fatalf("reported twice: %+v", f.Events)
 	}
 	gone = false
+	s.Every = -1
+	f = Frame{Win: &Win{}}
+	s.Extra(time.Now(), &f)
+	waitDrives(s)
 	f = Frame{T: 3, Win: &Win{}}
 	s.Extra(time.Now(), &f)
 	if f.Win.Drives[1] != (Drive{Root: `E:\`, Free: 10, Total: 20}) {
@@ -492,6 +505,112 @@ func TestDrivesSurviveVanishedDrive(t *testing.T) {
 	}
 	f = Frame{T: 4}
 	s.Extra(time.Now(), &f) // no Win: left alone
+}
+
+func waitDrives(s *DriveSampler) {
+	for _, sl := range s.slots {
+		waitIdle(&sl.bgSlot)
+	}
+}
+
+// A drive whose read hangs costs its own row. Its slot outlives a moment without a disk map, so the drive's return does
+// not start a second read, and a sleep during the read is not a stuck drive.
+func TestDriveHungOnlyItsRow(t *testing.T) {
+	m := &DiskMap{OS: &fakeOS{}}
+	m.slot.at = time.Now() // not due: the map stays as seeded
+	both := []fixedDrive{{`C:\`, "devC"}, {`E:\`, "devE"}}
+	setMap := func(d []fixedDrive) {
+		m.slot.mu.Lock()
+		m.slot.v = diskResult{drives: d}
+		m.slot.mu.Unlock()
+	}
+	setMap(both)
+	release := make(chan struct{})
+	var hung atomic.Int32
+	s := &DriveSampler{Map: m, Every: -1, Free: func(path string) (uint64, uint64, error) {
+		if path == `devC\` {
+			hung.Add(1)
+			<-release
+		}
+		return 10, 20, nil
+	}}
+	tick := func() Frame {
+		f := Frame{Win: &Win{}}
+		s.Extra(time.Now(), &f)
+		if sl := s.slots["devE"]; sl != nil {
+			waitIdle(&sl.bgSlot)
+		}
+		return f
+	}
+	good := Drive{Root: `E:\`, Free: 10, Total: 20}
+	tick()
+	f := tick()
+	if !slices.Equal(f.Win.Drives, []Drive{{Root: `C:\`, State: "pending"}, good}) || f.Host.RootTotal != 0 || len(f.Events) != 0 {
+		t.Fatalf("waiting: %+v %+v %+v", f.Win.Drives, f.Host, f.Events)
+	}
+	backdate(&s.slots["devC"].bgSlot, freeStale+time.Second)
+	s.Resume()
+	if f = tick(); f.Win.Drives[0].State != "pending" || len(f.Events) != 0 {
+		t.Fatalf("after a sleep: %+v %+v", f.Win.Drives, f.Events)
+	}
+	s.slots["devC"].resumed = time.Time{}
+	f = tick()
+	if !strings.HasPrefix(f.Win.Drives[0].State, "stuck since ") || f.Win.Drives[1] != good || len(f.Events) != 1 || f.Events[0].Kind != "probe-stuck" {
+		t.Fatalf("stuck: %+v %+v", f.Win.Drives, f.Events)
+	}
+	if f = tick(); len(f.Events) != 0 {
+		t.Fatalf("reported twice: %+v", f.Events)
+	}
+	setMap(nil)
+	tick()
+	setMap(both)
+	tick()
+	if n := hung.Load(); n != 1 || len(s.slots) != 2 {
+		t.Fatalf("%d reads of the hung drive, %d slots", n, len(s.slots))
+	}
+	setMap(nil)
+	close(release)
+	waitDrives(s)
+	if tick(); len(s.slots) != 0 {
+		t.Fatalf("slots of drives that left: %v", s.slots)
+	}
+}
+
+// A read that fails only after the stale limit still says why, and the failure that repeats is reported once.
+func TestDriveSlowFailureReported(t *testing.T) {
+	m := &DiskMap{OS: &fakeOS{}}
+	m.slot.at = time.Now()
+	m.slot.v = diskResult{drives: []fixedDrive{{`E:\`, "devE"}}}
+	gate := make(chan struct{})
+	s := &DriveSampler{Map: m, Every: -1, Free: func(string) (uint64, uint64, error) {
+		<-gate
+		return 0, 0, errors.New("bad sector")
+	}}
+	var events []Event
+	tick := func() string {
+		f := Frame{Win: &Win{}}
+		s.Extra(time.Now(), &f)
+		events = append(events, f.Events...)
+		return f.Win.Drives[0].State
+	}
+	for range 3 {
+		tick() // starts a read
+		sl := &s.slots["devE"].bgSlot
+		backdate(sl, freeStale+time.Second)
+		if st := tick(); !strings.HasPrefix(st, "stuck since ") {
+			t.Fatalf("state %q", st)
+		}
+		gate <- struct{}{}
+		waitIdle(sl)
+		if st := tick(); st != "unavailable: bad sector" {
+			t.Fatalf("state %q", st)
+		}
+		gate <- struct{}{}
+		waitIdle(sl)
+	}
+	if len(events) != 2 || events[0].Kind != "probe-stuck" || events[1].Kind != "probe-error" {
+		t.Fatalf("events %+v", events)
+	}
 }
 
 func TestDriveSamplerReportsMapError(t *testing.T) {

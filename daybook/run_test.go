@@ -1250,11 +1250,10 @@ func TestHungNVMLLeavesRestLive(t *testing.T) {
 	}
 	d.nvml = func(time.Time, sample.NVMLGate) ([]sample.GPU, string) { <-block; return nil, "ok" }
 	net := 0.0
-	wf := &sample.WinFiller{Shared: &sample.WinShared{}, Net: func() ([]sample.NetProg, int64, error) {
+	d.extra = []extraFill{{Name: "net", Fill: func(_ time.Time, f *sample.Frame) {
 		net++
-		return []sample.NetProg{{Name: "firefox", Down: net}}, 1, nil
-	}}
-	d.extra = []extraFill{{Name: "winfill", Fill: wf.Extra}}
+		f.Win.Net = []sample.NetProg{{Name: "firefox", Down: net}}
+	}}}
 	frames := runFrames(t, d, 10, nil)
 	for i := 2; i < 10; i++ {
 		w, prev := frames[i].Win, frames[i-1].Win

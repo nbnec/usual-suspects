@@ -27,6 +27,7 @@ const (
 
 const (
 	flagHoldSec    = 60  // a condition must hold this long on live frames before it raises
+	flagCarry      = 60  // a low-disk flag stays up this long while the free space is unknown
 	flagResumeSec  = 120 // no flag this long after a sleep-resume event
 	flagMaxFrames  = 120 // the builder is rebuilt from the tail past this many points (300 held 6.5 MiB for two hosts; budget 2 MiB)
 	flagMaxRuns    = 20  // job durations kept per group
@@ -76,6 +77,7 @@ type flagEval struct {
 	b         *dataBuilder
 	state     map[string]flagState // raised flags
 	cand      map[string]flagState // a higher level waiting out its hold
+	space     map[string]spaceRead // the last verdict on each disk's free space
 	seenEv    map[serverEvent]bool
 	open      map[string]openRun // task group -> the run in progress
 	done      int64              // newest frame time whose events and connectivity were handled
@@ -93,7 +95,7 @@ func jobRunsPath() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), Loca
 // newFlagEval loads the learned job runs from path; a corrupt file starts empty, with one stderr note. An empty path keeps
 // the runs in memory only (the remote's evaluator: one jobruns.json belongs to this computer).
 func newFlagEval(path string) *flagEval {
-	e := &flagEval{state: map[string]flagState{}, cand: map[string]flagState{}, seenEv: map[serverEvent]bool{},
+	e := &flagEval{state: map[string]flagState{}, cand: map[string]flagState{}, space: map[string]spaceRead{}, seenEv: map[serverEvent]bool{},
 		open: map[string]openRun{}, runs: map[string][]int64{}, path: path}
 	if path == "" {
 		return e
@@ -288,12 +290,39 @@ func (e *flagEval) judge(id string, val float64, s flagSettings) flagLevel {
 	return flagLevelOf(val, sp, flagPick(s.Warn, id, sp.warn), flagPick(s.Crit, id, sp.cr), cur)
 }
 
+type spaceRead struct {
+	raw flagRaw
+	at  int64
+}
+
+// carry keeps a raised low-disk flag up for flagCarry seconds while the free space is unknown: a read that waits, or a
+// collector restart, is not a disk with room again.
+func (e *flagEval) carry(rs []flagRaw, now int64) []flagRaw {
+	for _, r := range rs {
+		if b := flagBase(r.id); b == "disk" || b == "root" {
+			e.space[r.id] = spaceRead{r, now}
+		}
+	}
+	for id, l := range e.space {
+		st, raised := e.state[id]
+		switch {
+		case slices.ContainsFunc(rs, func(r flagRaw) bool { return r.id == id }):
+		case now-l.at > flagCarry:
+			delete(e.space, id)
+		case raised:
+			l.raw.lv = st.lv
+			rs = append(rs, l.raw)
+		}
+	}
+	return rs
+}
+
 // settle turns the second's verdicts into the raised flags: off ids are dropped, a level above the raised one waits out
 // its hold, a lower one applies at once, and an id with no verdict is cleared.
 func (e *flagEval) settle(host string, rs []flagRaw, now int64, s flagSettings) []redFlag {
 	var out []redFlag
 	live := map[string]bool{}
-	for _, r := range rs {
+	for _, r := range e.carry(rs, now) {
 		if r.lv == flagNone || s.off(r.id) {
 			continue
 		}

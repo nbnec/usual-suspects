@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"daybook/logline"
 	"daybook/sample"
 )
 
@@ -184,7 +185,7 @@ func (r *Recorder) Check(f sample.Frame) (string, error) {
 	if r.skip != nil && r.skip() {
 		if !r.skipping {
 			r.skipping = true
-			fmt.Fprintln(os.Stderr, "flight: disk low, recordings skipped")
+			logline.Print("flight: disk low, recordings skipped")
 		}
 		return "", nil
 	}

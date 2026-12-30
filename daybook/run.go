@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"daybook/capctl"
+	"daybook/logline"
 	"daybook/sample"
 	"daybook/stream"
 )
@@ -372,7 +373,7 @@ func run(ctx context.Context, clk Clock, d deps, out func(sample.Frame, []sample
 		r.pending = append(r.pending, sample.Event{Kind: "probe-error", Text: n})
 	}
 	note := func(kind, msg string) {
-		fmt.Fprintln(os.Stderr, "daybook: "+msg)
+		logline.Print("daybook: " + msg)
 		r.pending = append(r.pending, sample.Event{Kind: kind, Text: msg})
 	}
 	var tickEnd time.Time  // the end of the last tick, until the next loop top takes the tail from it
@@ -1094,7 +1095,7 @@ func (r *runner) stepCap(f *sample.Frame, now time.Time, proc time.Duration) {
 		return
 	}
 	note := func(msg string) {
-		fmt.Fprintln(os.Stderr, "daybook: "+msg)
+		logline.Print("daybook: " + msg)
 		f.Events = append(f.Events, sample.Event{T: f.T, Kind: "probe-error", Text: msg})
 	}
 	err := r.d.setCap(rate)

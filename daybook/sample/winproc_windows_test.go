@@ -87,8 +87,7 @@ func TestLiveSnapshotSmoke(t *testing.T) {
 	if err != nil || rec == nil || len(top) == 0 || len(full) < 50 || other.Count == 0 {
 		t.Fatalf("sample: top %d full %d other %+v rec %+v err %v", len(top), len(full), other, rec, err)
 	}
-	if host.NCPU < 1 || len(p.Shared.Cores()) != host.NCPU || host.Mem.Used == 0 || host.Mem.Available == 0 ||
-		host.RootTotal == 0 {
+	if host.NCPU < 1 || len(p.Shared.Cores()) != host.NCPU || host.Mem.Used == 0 || host.Mem.Available == 0 {
 		t.Fatalf("host %+v cores %v", host, p.Shared.Cores())
 	}
 	if s := host.CPU.User + host.CPU.System + host.CPU.Idle; s < 99.9 || s > 100.1 {

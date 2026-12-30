@@ -96,6 +96,7 @@ func (d demoTimes) frame(t int64) serverFrame {
 	f.Host.Mem.Available = uint64(8<<30) - f.Host.Mem.Used
 	f.Host.PSI = serverPSI{CPUSome: math.Max(0, 1.5+1.2*day+n("pc")) + 12*b2f(qb > 300), MemSome: 0.2 * n("pm"), MemFull: 0.05 * n("pm"), IOFull: 0.5*n("pi") + 2*b2f(session), IOSome: 2 + 3*n("pi") + 6*b2f(session)}
 	f.Host.RootFree = uint64((36 + 6*float64(d.now-t)/(30*86400)) * (1 << 30)) // fills slowly
+	f.Host.RootTotal = 80 << 30
 	inet := 11 + 4*n("in")
 	if n("in2") < 0.01 {
 		inet = 60

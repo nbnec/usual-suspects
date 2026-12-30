@@ -202,29 +202,60 @@ func TestPDHErrorIsNoValues(t *testing.T) {
 	}
 }
 
-func TestWinFillerNet(t *testing.T) {
-	calls := 0
-	net := func() ([]NetProg, int64, error) {
+// waitIdle waits for the slot's run in progress.
+func waitIdle[T any](s *bgSlot[T]) {
+	for {
+		if _, running := s.inFlight(); !running {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// heldNet is a WinFiller whose reads each wait for one release: the frame that starts a read always takes the one before.
+// NetEvery -1: always due, also when two ticks fall into one step of the Windows clock.
+func heldNet(read func(call int) ([]NetProg, int64, error)) (wf *WinFiller, tick func(at int64) Frame, release func()) {
+	gate, calls := make(chan struct{}), 0
+	wf = &WinFiller{Shared: &WinShared{}, NetEvery: -1, Net: func(time.Time) ([]NetProg, int64, error) {
 		calls++
-		if calls == 2 || calls == 3 {
+		n := calls
+		<-gate
+		return read(n)
+	}}
+	wf.Shared.SetScan(3, nil, nil, nil)
+	tick = func(at int64) Frame {
+		f := Frame{T: at, Win: &Win{}}
+		wf.Extra(t0, &f)
+		return f
+	}
+	return wf, tick, func() { gate <- struct{}{}; waitIdle(&wf.net) }
+}
+
+// Each frame carries the last finished read; a failed read leaves no rows and is reported once, and the next good one
+// is back.
+func TestWinFillerNet(t *testing.T) {
+	at := time.Now().Unix()
+	wf, tick, release := heldNet(func(call int) ([]NetProg, int64, error) {
+		if call == 2 || call == 3 {
 			return nil, 0, errors.New("constable.json: bad json")
 		}
-		return []NetProg{{Name: "firefox", Up: float64(calls)}}, 99, nil
-	}
-	wf := &WinFiller{Shared: &WinShared{}, Net: net}
+		return []NetProg{{Name: "firefox", Up: float64(call)}}, at, nil
+	})
 	var frames []Frame
-	for range 4 {
-		f := Frame{Win: &Win{}}
-		wf.Extra(t0, &f)
-		frames = append(frames, f)
+	for range 5 {
+		frames = append(frames, tick(at))
+		release()
 	}
-	if n := frames[0].Win.Net; len(n) != 1 || n[0].Up != 1 || frames[0].Win.NetAt != 99 {
-		t.Fatalf("net %+v", frames[0].Win)
+	if w := frames[0].Win; w.Net != nil || w.NetAt != 0 || len(frames[0].Events) != 0 {
+		t.Fatalf("before the first read ended: %+v %+v", w, frames[0].Events)
 	}
-	if frames[1].Win.Net != nil || len(frames[1].Events) != 1 || frames[1].Events[0].Kind != "probe-error" || len(frames[2].Events) != 0 {
-		t.Fatalf("error frames %+v %+v", frames[1], frames[2])
+	if n := frames[1].Win.Net; len(n) != 1 || n[0].Up != 1 || frames[1].Win.NetAt != at {
+		t.Fatalf("net %+v", frames[1].Win)
 	}
-	if frames[3].Win.Net[0].Up != 4 {
+	if frames[2].Win.Net != nil || len(frames[2].Events) != 1 || frames[2].Events[0].Kind != "probe-error" || len(frames[3].Events) != 0 {
+		t.Fatalf("error frames %+v %+v", frames[2], frames[3])
+	}
+	if n := frames[4].Win.Net; len(n) != 1 || n[0].Up != 4 {
 		t.Fatal("net did not recover")
 	}
 	f := Frame{} // Linux: no Win, nothing filled
@@ -232,6 +263,57 @@ func TestWinFillerNet(t *testing.T) {
 	if f.Win != nil {
 		t.Fatal("filler created a Win")
 	}
+}
+
+// A file read that waits costs the network rows only: they go once their data is 10 s old, one event names the read, and
+// the rest of the frame is filled.
+func TestNetReadBlockedCostsOnlyNet(t *testing.T) {
+	at := time.Now().Unix()
+	wf, tick, release := heldNet(func(int) ([]NetProg, int64, error) { return []NetProg{{Name: "firefox"}}, at, nil })
+	tick(at)
+	release()
+	if f := tick(at + 10); len(f.Win.Net) != 1 || f.Win.RunQueue != 3 { // starts the read that stays blocked
+		t.Fatalf("10-s-old data: %+v", f.Win)
+	}
+	if f := tick(at + 11); f.Win.Net != nil || f.Win.NetAt != 0 || f.Win.RunQueue != 3 || len(f.Events) != 0 {
+		t.Fatalf("11-s-old data: %+v %+v", f.Win, f.Events)
+	}
+	backdate(&wf.net, 11*time.Second)
+	if f := tick(at + 12); len(f.Events) != 1 || !strings.HasPrefix(f.Events[0].Text, "constable: read stuck since ") || f.Win.RunQueue != 3 {
+		t.Fatalf("stuck: %+v", f.Events)
+	}
+	if f := tick(at + 13); len(f.Events) != 0 {
+		t.Fatalf("reported twice: %+v", f.Events)
+	}
+	at += 14
+	release()
+	tick(at)
+	release()
+	if f := tick(at); len(f.Win.Net) != 1 || len(f.Events) != 0 {
+		t.Fatalf("after the read ended: %+v %+v", f.Win, f.Events)
+	}
+	release()
+}
+
+// The machine slept 60 s during a read: that is not a stuck read, and the result from before the sleep is not live.
+func TestNoStuckEventAfterSleep(t *testing.T) {
+	at := time.Now().Unix()
+	wf, tick, release := heldNet(func(int) ([]NetProg, int64, error) { return []NetProg{{Name: "firefox"}}, at, nil })
+	tick(at)
+	backdate(&wf.net, time.Minute)
+	wf.Resume()
+	if f := tick(at); len(f.Events) != 0 {
+		t.Fatalf("events %+v", f.Events)
+	}
+	release()
+	if f := tick(at); f.Win.Net != nil {
+		t.Fatal("a read that began before the sleep reads as live")
+	}
+	release()
+	if f := tick(at); len(f.Win.Net) != 1 {
+		t.Fatalf("the first read after the sleep: %+v", f.Win)
+	}
+	release()
 }
 
 func TestStaleGPUByPIDExpires(t *testing.T) {

@@ -1,8 +1,10 @@
 package sample
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -329,11 +331,36 @@ func parseExtents(b []byte) ([]int, error) {
 	return out, nil
 }
 
-// DriveSampler fills Win.Drives. Tick goroutine only: it kicks the map and reads free space on the included drives.
+// DriveSampler fills Win.Drives, and the host's root space from drive C:. Tick goroutine only: it kicks the map and one
+// free-space read per included drive, each in its own slot, so a hung drive costs only its own row.
 type DriveSampler struct {
-	Map  *DiskMap
-	Free func(path string) (free, total uint64, err error) // nil: statFree
-	msg  string
+	Map   *DiskMap
+	Free  func(path string) (free, total uint64, err error) // nil: statFree
+	Every time.Duration                                     // 0: freeEvery
+	msg   string
+	slots map[string]*driveSlot // by device
+}
+
+type driveSlot struct {
+	bgSlot[freeRead]
+	noted bool // this stuck episode has its event; a good read ends the episode
+}
+
+type freeRead struct {
+	free, total uint64
+	err         error
+}
+
+const (
+	freeEvery = 5 * time.Second
+	freeStale = 30 * time.Second // an older reading is not shown, and a read in progress this long is stuck
+)
+
+// Resume tells the sampler that the machine woke from a sleep.
+func (s *DriveSampler) Resume() {
+	for _, sl := range s.slots {
+		sl.resume()
+	}
 }
 
 func (s *DriveSampler) Extra(now time.Time, f *Frame) {
@@ -346,16 +373,53 @@ func (s *DriveSampler) Extra(now time.Time, f *Frame) {
 	if free == nil {
 		free = statFree
 	}
+	if s.slots == nil {
+		s.slots = map[string]*driveSlot{}
+	}
 	msg := r.err
 	f.Win.Drives = make([]Drive, 0, len(r.drives))
+	seen := map[string]bool{}
 	for _, d := range r.drives {
-		row := Drive{Root: d.Root}
-		var err error
-		if row.Free, row.Total, err = free(d.Dev + `\`); err != nil {
-			row.State = "unavailable: " + err.Error()
-			msg = strings.TrimPrefix(msg+"; "+d.Root+" "+err.Error(), "; ")
+		seen[d.Dev] = true
+		sl := s.slots[d.Dev]
+		if sl == nil {
+			sl = &driveSlot{}
+			s.slots[d.Dev] = sl
 		}
+		sl.kick(cmp.Or(s.Every, freeEvery), func() (v freeRead) {
+			v.free, v.total, v.err = free(d.Dev + `\`)
+			return v
+		})
+		row := Drive{Root: d.Root}
+		v, ok := sl.fresh(freeStale)
+		last := sl.latest() // an error counts however long its read took
+		since, stuck := sl.stuck(freeStale)
+		switch {
+		case stuck:
+			row.State = fmt.Sprintf("stuck since %d", since.Unix())
+			if !sl.noted {
+				f.Events = append(f.Events, Event{T: f.T, Kind: "probe-stuck", Text: "drive " + d.Root + " " + row.State})
+			}
+		case last.err != nil:
+			row.State = "unavailable: " + last.err.Error()
+		case !ok:
+			row.State = "pending"
+		default:
+			row.Free, row.Total = v.free, v.total
+			if strings.EqualFold(d.Root, `C:\`) {
+				f.Host.RootFree, f.Host.RootTotal = v.free, v.total
+			}
+		}
+		if last.err != nil { // also while the next read is stuck: the same error again is not news
+			msg = strings.TrimPrefix(msg+"; "+d.Root+" "+last.err.Error(), "; ")
+		}
+		sl.noted = stuck || sl.noted && (!ok || v.err != nil)
 		f.Win.Drives = append(f.Win.Drives, row)
+	}
+	for dev, sl := range s.slots { // the map is also empty for a moment after a sleep: a hung read keeps its slot
+		if _, running := sl.inFlight(); !seen[dev] && !running {
+			delete(s.slots, dev)
+		}
 	}
 	if msg != "" && msg != s.msg { // once per distinct error
 		f.Events = append(f.Events, Event{T: f.T, Kind: "probe-error", Text: "drives: " + msg})
