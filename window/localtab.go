@@ -20,6 +20,7 @@ import (
 	"gioui.org/widget"
 
 	"usualsuspects/ui/chart"
+	"usualsuspects/ui/theme"
 )
 
 const (
@@ -593,7 +594,11 @@ func (u *ui) heatStrip(gtx layout.Context, idx int, title string, names []string
 		}
 		legend = append(legend, legendEntry{text: fmt.Sprintf("%s: %s %s", lbl, val, unitTxt), col: u.tok.Text1})
 	default:
-		legend = append(legend, legendEntry{text: fmt.Sprintf("colour: %g (dark) to %g (red) %s · hover a row for its value", lo, hi, unitTxt), col: u.tok.Text2})
+		ends := [2]string{"dark", "red"}
+		if u.lightGround() {
+			ends = [2]string{"light", "dark"}
+		}
+		legend = append(legend, legendEntry{text: fmt.Sprintf("colour: %g (%s) to %g (%s) %s · hover a row for its value", lo, ends[0], hi, ends[1], unitTxt), col: u.tok.Text2})
 	}
 	return u.srvChart(gtx, idx, legend, func(gtx layout.Context, r image.Rectangle) {
 		u.grid(gtx, r, false)
@@ -633,7 +638,7 @@ func (u *ui) heatStrip(gtx layout.Context, idx int, title string, names []string
 					e++
 				}
 				if row[x] > 0 {
-					chart.FillRect(gtx.Ops, image.Rect(a.X0+x, y0, a.X0+e, y1), chart.HeatColour(row[x]))
+					chart.FillRect(gtx.Ops, image.Rect(a.X0+x, y0, a.X0+e, y1), u.heatColour(row[x]))
 				}
 				x = e
 			}
@@ -788,4 +793,17 @@ func (u *ui) hdrTxt(t string, col color.NRGBA) layout.FlexChild {
 // hdrVal is hdrTxt for data read in a control row (a process's fields and status, a server heading): the Text face.
 func (u *ui) hdrVal(t string, col color.NRGBA) layout.FlexChild {
 	return layout.Rigid(func(gtx layout.Context) layout.Dimensions { return label(u.th, gtx, t, col, bodySp) })
+}
+
+// lightGround: the window's colour is light (a light contrast theme).
+func (u *ui) lightGround() bool {
+	return theme.Contrast(u.tok.Bg, color.NRGBA{A: 255}) > theme.Contrast(u.tok.Bg, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+}
+
+// heatColour is a heat cell's colour: the higher the level, the more it stands out from the ground, a light one too.
+func (u *ui) heatColour(level uint8) color.NRGBA {
+	if u.lightGround() {
+		level = chart.HeatLevels + 1 - level
+	}
+	return chart.HeatColour(level)
 }

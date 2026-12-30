@@ -206,6 +206,8 @@ type ui struct {
 	tabBtn       [4]widget.Clickable
 	netViewDD    dropdown         // the Network tab's View (Traffic or Media pipeline) in the top bar
 	barBare      bool             // the host top bar is short of room: its captions show as tooltips instead (fitBar)
+	barAll       bool             // View is in the "⋯" menu too (fitBar)
+	barFocus     event.Tag        // takes the focus of a control that the last fitBar folded or unfolded away
 	barFold      bool             // shorter still: Range and Group by are in the "⋯" menu (fitBar)
 	barMore      widget.Clickable // "⋯"
 	barTips      [4]tipArea       // View, Range, Group by while barBare, and "⋯"
@@ -808,7 +810,6 @@ type table struct {
 	// then calls onHead with at.X < 0.
 	head    event.Tag
 	onHead  func(at image.Point)
-	headCol color.NRGBA // the focused header row's outline
 	focus   int
 	rowTags map[any]*rowTag // per row id, the rows laid out last frame
 	want    any
@@ -879,7 +880,7 @@ func (t *table) layout(gtx layout.Context, th *material.Theme, rows [][]cell) la
 			if t.onHead != nil {
 				menuOpener(gtx, t.head, t.onHead)
 				if gtx.Focused(t.head) {
-					chart.InnerStroke(gtx.Ops, image.Rect(0, 0, w, rowH), gtx.Dp(2), gtx.Dp(1), t.headCol)
+					chart.InnerStroke(gtx.Ops, image.Rect(0, 0, w, rowH), gtx.Dp(2), gtx.Dp(1), darkTok.Series[0])
 				}
 				defer clip.Rect(image.Rect(0, 0, w, rowH)).Push(gtx.Ops).Pop() // encloses the cells' own areas
 				event.Op(gtx.Ops, t.head)

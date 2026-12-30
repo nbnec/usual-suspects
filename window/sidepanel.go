@@ -84,19 +84,20 @@ func (u *ui) sideEvents(gtx layout.Context, body int) {
 		w := sideWidthDp(int(math.Round(float64(max(px, 1))/float64(gtx.Metric.PxPerDp))), float32(body)/gtx.Metric.PxPerDp) // 0 would mean the default width
 		u.settings.set(func(st *settings) { st.SidePanelDp = w })
 	}
-	for keyed := s.px; ; { // several presses in one frame add up
+	bodyDp := float32(body) / gtx.Metric.PxPerDp
+	for { // several presses in one frame add up
 		ev, ok := gtx.Event(key.FocusFilter{Target: &s.divider},
 			key.Filter{Focus: &s.divider, Name: key.NameLeftArrow}, key.Filter{Focus: &s.divider, Name: key.NameRightArrow})
 		if !ok {
 			break
 		}
 		if e, ok := ev.(key.Event); ok && e.State == key.Press && s.px > 0 {
-			step := gtx.Dp(sideKeyDp)
+			step := sideKeyDp
 			if e.Name == key.NameRightArrow { // the divider goes right: a narrower panel
 				step = -step
 			}
-			keyed += step
-			setPx(keyed)
+			w := sideWidthDp(sideWidthDp(u.settings.SidePanelDp, bodyDp)+step, bodyDp)
+			u.settings.set(func(st *settings) { st.SidePanelDp = w })
 		}
 	}
 	var e pointer.Event

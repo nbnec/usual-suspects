@@ -851,7 +851,7 @@ func (u *ui) procTable(gtx layout.Context) layout.Dimensions {
 			pid, _ := id.(procID)
 			p.shown(pid)
 		}
-		t.head, t.headCol = &p.headTag, u.tok.Series[0]
+		t.head = &p.headTag
 		t.onHead = func(at image.Point) { u.openMenu(at, "Process table", u.headMenu(), &p.headTag) }
 		t.rowBG = func(id any) color.NRGBA {
 			pid, _ := id.(procID)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -261,10 +262,18 @@ func (s *srvTab) barText(local bool) [3]string {
 
 // fitBar decides, from the widths the tabs and the bar had this frame, how the next frame's host bar shows. A bar short
 // of room drops the captions first (each becomes its control's tooltip), then folds Range and Group by into the "⋯" menu
-// once the flag line would get less than flagRoomDp (or than its own need): no control is ever cut for the flag line's
-// sake. The answer depends on natural widths only, never on the state shown, so the bar can't flip back and forth; a
+// once the flag line would get less than flagRoomDp (or than its own need), then View too if it still does not fit: no
+// control is ever cut for the flag line's sake. The answer depends on natural widths only, never on the state shown, so the bar can't flip back and forth; a
 // change asks for one more frame.
+//
+// While one of these lists or the menu is open, or a wheeled Range waits to apply, the bar keeps its state: folding
+// would take the open control away. A focused control that goes hands its focus over (barFocus).
 func (u *ui) fitBar(gtx layout.Context) {
+	s := u.sv
+	if s.viewDD.open || s.rangeDD.open || s.groupDD.open || s.rangeDD.pending ||
+		(u.mn.open || u.mn.refocus != nil) && u.mn.back == event.Tag(&u.barMore) {
+		return
+	}
 	width := func(w layout.Widget) int { // w's natural width; drawn nowhere
 		m := op.Record(gtx.Ops)
 		defer m.Stop()
@@ -272,15 +281,21 @@ func (u *ui) fitBar(gtx layout.Context) {
 		g.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}
 		return w(g).Size.X
 	}
-	caps, bare := 0, 0
-	for i, text := range u.sv.barText(u.cur.name == tabLocal) {
-		field := width(func(gtx layout.Context) layout.Dimensions {
+	frame := func(text string) int {
+		return width(func(gtx layout.Context) layout.Dimensions {
 			return u.ctlFrame(gtx, u.tok.Surface2, false, func(gtx layout.Context) layout.Dimensions {
-				l := material.Body2(u.mth, ddLabel(text)) // not ctlText: tests count its text as drawn
+				l := material.Body2(u.mth, text) // not ctlText: tests count its text as drawn
 				l.MaxLines = 1
 				return l.Layout(gtx)
 			})
 		})
+	}
+	caps, bare, view := 0, 0, 0
+	for i, text := range s.barText(u.cur.name == tabLocal) {
+		field := frame(ddLabel(text))
+		if i == 0 {
+			view = field
+		}
 		caps += width(func(gtx layout.Context) layout.Dimensions { return u.barCaption(gtx, barCaptions[i]) }) + field
 		bare += gtx.Dp(8) + field
 	}
@@ -289,15 +304,27 @@ func (u *ui) fitBar(gtx layout.Context) {
 	room := u.barW - u.tabsW // for the controls and the flag line
 	b := room-caps < need
 	f := b && room-bare < min(need, gtx.Dp(16+flagRoomDp))
-	if b != u.barBare || f != u.barFold {
-		u.barBare, u.barFold = b, f
+	all := f && room < 2*gtx.Dp(8)+view+frame("⋯")
+	if b != u.barBare || f != u.barFold || all != u.barAll {
+		u.barBare, u.barFold, u.barAll = b, f, all
+		switch {
+		case f && (gtx.Focused(&s.rangeDD.btn) || gtx.Focused(&s.groupDD.btn)) || all && gtx.Focused(&s.viewDD.btn):
+			u.barFocus = &u.barMore
+			u.barTips[3].mouse = true // moved, not tabbed to: no tooltip for it
+		case !f && gtx.Focused(&u.barMore):
+			u.barFocus = &s.rangeDD.btn
+			u.barTips[1].mouse = true
+		}
 		gtx.Execute(op.InvalidateCmd{})
 	}
 }
 
-// moreBtn is the folded bar's "⋯": a menu with Range and Group by, the current choice ticked.
-func (u *ui) moreBtn(gtx layout.Context, groups []string) layout.Dimensions {
-	s := u.sv
+// moreBtn is the folded bar's "⋯": a menu with Range and Group by (and View, with barAll), the current choice ticked.
+func (u *ui) moreBtn(gtx layout.Context, views []string, view int, setView func(int), groups []string) layout.Dimensions {
+	s, title := u.sv, "Range and Group by"
+	if u.barAll {
+		title = "View, Range and Group by"
+	}
 	tick := func(on bool, text string) string {
 		if on {
 			return "✓ " + text
@@ -313,9 +340,17 @@ func (u *ui) moreBtn(gtx layout.Context, groups []string) layout.Dimensions {
 		for i, g := range groups {
 			by = append(by, menuItem{Label: tick(s.byProc == (i == 1), g), Do: func() { s.byProc = i == 1 }})
 		}
-		u.openMenu(image.Pt(gtx.Dp(4)+u.moreX, u.dp.top), "", []menuItem{{Label: "Range", Sub: ranges}, {Label: "Group by", Sub: by}}, &u.barMore)
+		items := []menuItem{{Label: "Range", Sub: ranges}, {Label: "Group by", Sub: by}}
+		if u.barAll {
+			var vs []menuItem
+			for i, v := range views {
+				vs = append(vs, menuItem{Label: tick(i == view, v), Do: func() { setView(i) }})
+			}
+			items = append([]menuItem{{Label: "View", Sub: vs}}, items...)
+		}
+		u.openMenu(image.Pt(gtx.Dp(4)+u.moreX, u.dp.top), title, items, &u.barMore)
 	}
-	return u.tip(gtx, &u.barTips[3], &u.barMore, "Range and Group by", func(gtx layout.Context) layout.Dimensions {
+	return u.tip(gtx, &u.barTips[3], &u.barMore, title, func(gtx layout.Context) layout.Dimensions {
 		return u.barMore.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return u.ctlFrame(gtx, u.tok.Surface2, gtx.Focused(&u.barMore), func(gtx layout.Context) layout.Dimensions {
 				return u.ctlText(gtx, "⋯", u.tok.Text1)
@@ -368,22 +403,39 @@ func (u *ui) hostControls() []layout.FlexChild {
 			return u.tip(gtx, &u.barTips[i], fields[i], barCaptions[i], w)
 		})}
 	}
+	setView := func(n int) {
+		s.lview = n
+		if !local {
+			s.lview = remoteViews[n].v
+		}
+	}
+	focus := layout.Rigid(func(gtx layout.Context) layout.Dimensions { // in the frame that lays the target out
+		if u.barFocus != nil {
+			gtx.Execute(key.FocusCmd{Tag: u.barFocus})
+			u.barFocus = nil
+		}
+		return layout.Dimensions{}
+	})
+	more := []layout.FlexChild{focus, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.moreBtn(gtx, views, sel, setView, groups) })}
+	if u.barAll {
+		return append([]layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			u.moreX = u.tabsW + gtx.Dp(8)
+			return layout.Dimensions{}
+		})}, more...)
+	}
 	view := ctl(0, func(gtx layout.Context) layout.Dimensions {
 		d, n := u.dropdown(gtx, &s.viewDD, views, sel)
 		if n != sel {
-			s.lview = n
-			if !local {
-				s.lview = remoteViews[n].v
-			}
+			setView(n)
 		}
 		u.moreX = u.tabsW + gtx.Dp(16) + d.Size.X // "⋯" follows View and two 8-dp gaps
 		return d
 	})
 	if u.barFold {
-		return append(view, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.moreBtn(gtx, groups) }))
+		return append(view, more...)
 	}
-	return slices.Concat(view,
+	return slices.Concat([]layout.FlexChild{focus}, view,
 		ctl(1, func(gtx layout.Context) layout.Dimensions {
 			secs := make([]int64, len(shown))
 			for j, i := range shown {

@@ -346,7 +346,7 @@ func osNoteBody(f redFlag, kind string) string {
 	if kind == "clear" {
 		return "Recovered: " + f.What
 	}
-	return flagLine([]redFlag{f})[0].s
+	return flagText(f)
 }
 
 // notifyTestRun writes one Warning alert straight through alertFile and the writer (the hidden -notify-test flag).

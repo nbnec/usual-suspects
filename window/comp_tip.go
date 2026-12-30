@@ -24,6 +24,7 @@ type tipArea struct {
 	mouse   bool // the focus came from a press: the pointer is there, so hover alone shows the tip
 	held    bool // the control had the focus in the last frame
 	focused bool // and the keyboard gave it
+	fading  bool // hidden while still fading in, which gio-x ignores: hide again until the fade is over
 }
 
 // tip shows text under w after 600 ms of hover, or of keyboard focus on tag, the control inside w (nil: w has none, and
@@ -66,24 +67,27 @@ func (u *ui) tipFocus(gtx layout.Context, t *tipArea, tag event.Tag, own bool) {
 		fs = append(fs, key.FocusFilter{Target: tag})
 	}
 	held := gtx.Focused(tag)
+	lent := u.mn.open && u.mn.back == tag // to the menu tag opened, which gives it back
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
 			break
 		}
 		if e, ok := ev.(pointer.Event); ok {
-			t.mouse = e.Kind == pointer.Press || t.mouse && held
+			t.mouse = e.Kind == pointer.Press || t.mouse && (held || lent)
 		}
 	}
 	on := held && !t.mouse && !(u.dd != nil && u.dd.open && tag == event.Tag(&u.dd.btn))
 	switch {
 	case on && !t.focused:
 		t.Hover.SetTarget(gtx.Now.Add(tipDelay))
-	case !on && t.focused:
+		t.fading = false
+	case !on && (t.focused || t.fading):
 		t.Hover.ClearTarget()
 		t.Disappear(gtx.Now)
+		t.fading = t.Animating()
 	}
-	if t.held && !held {
+	if t.held && !held && !lent {
 		t.mouse = false
 	}
 	t.held, t.focused = held, on

@@ -32,20 +32,30 @@ const pausedGrace = 3 * time.Second // after a stream (re)starts, its time to go
 func flagLine(fs []redFlag) []span {
 	var out []span
 	for i, f := range byLevel(fs) {
-		t, col := "● Info ", darkTok.Text2
+		t, col := flagText(f), darkTok.Text2
 		switch f.Level {
 		case flagWarn:
-			t, col = "▲ Warning ", darkTok.Warn
+			col = darkTok.Warn
 		case flagCrit:
-			t, col = "◆ Critical ", darkTok.Crit
+			col = darkTok.Crit
 		}
-		t += f.What
 		if i > 0 {
 			t = "   ·   " + t
 		}
 		out = append(out, span{t, col})
 	}
 	return out
+}
+
+// flagText is f with its level's icon and word. It reads no palette: the notifier calls it off the UI goroutine.
+func flagText(f redFlag) string {
+	switch f.Level {
+	case flagWarn:
+		return "▲ Warning " + f.What
+	case flagCrit:
+		return "◆ Critical " + f.What
+	}
+	return "● Info " + f.What
 }
 
 // byLevel is fs, highest level first (a copy).
