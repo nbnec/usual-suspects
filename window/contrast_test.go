@@ -2,8 +2,6 @@ package main
 
 import (
 	"image/color"
-	"maps"
-	"slices"
 	"testing"
 
 	"usualsuspects/ui/chart"
@@ -54,27 +52,20 @@ func TestHighContrastWindow(t *testing.T) {
 	if n < 500 {
 		t.Fatalf("only %d texts seen", n)
 	}
-	// the built stacks of a chart view that stays on screen follow both switches
 	s := u.hosts[1].tab
 	u.tab, s.lview = tabLocal, lvOverview
 	layoutOnce(u)
-	layers := func() (cs []color.NRGBA) {
-		for _, k := range slices.Sorted(maps.Keys(s.stacks)) {
-			for _, l := range s.stacks[k].layers {
-				cs = append(cs, l.Colour)
-			}
-		}
-		return cs
+	if len(s.stacks) == 0 {
+		t.Fatal("no built stacks to check")
 	}
-	light := layers()
 	if low, high := theme.Contrast(u.heatColour(1), on.Window), theme.Contrast(u.heatColour(chart.HeatLevels), on.Window); low > high {
 		t.Errorf("heat strip on a light ground: an idle cell stands out more (%.1f:1) than a full one (%.1f:1)", low, high)
 	}
 	contrastTheme = func() *theme.SysColours { return nil }
 	u.pollBackdrop()
-	layoutOnce(u)
-	if dark := layers(); len(dark) == 0 || slices.Equal(dark, light) {
-		t.Errorf("%d built layers kept the contrast theme's colours", len(dark))
+	u.setTheme() // not a layout: the demo's data moves with the clock, and new data drops the stacks too
+	if len(s.stacks) != 0 {
+		t.Error("the built stacks keep the contrast theme's colours")
 	}
 	if u.heatColour(1) != chart.HeatColour(1) {
 		t.Error("the heat strip changed on the dark palette")
